@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Prompt", system-ui, -apple-system, sans-serif;
-  --font-display: "Kanit", system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans Thai", system-ui, -apple-system, sans-serif;
+  --font-display: "IBM Plex Sans Thai", system-ui, -apple-system, sans-serif;
 }
 
 @layer base {

@@ -59,7 +59,7 @@ export function WheelCanvas({
       ctx.stroke();
 
       ctx.fillStyle = '#71717A';
-      ctx.font = `600 ${Math.max(14, radius * 0.095)}px Kanit, sans-serif`;
+      ctx.font = `600 ${Math.max(14, radius * 0.095)}px "IBM Plex Sans Thai", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('ไม่มีรายการในวงล้อ', cx, cy - 36);
@@ -98,7 +98,7 @@ export function WheelCanvas({
         11,
         Math.min(20, radius * (count >= 10 ? 0.088 : count <= 4 ? 0.13 : 0.105))
       );
-      ctx.font = `700 ${fontSize}px Kanit, sans-serif`;
+      ctx.font = `700 ${fontSize}px "IBM Plex Sans Thai", sans-serif`;
       ctx.fillText(seg.label, radius - 18, 0, Math.max(48, radius - 66));
       ctx.restore();
     }
