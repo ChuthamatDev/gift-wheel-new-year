@@ -209,15 +209,15 @@ export function WheelCanvas({
 
   return (
     <div className="flex flex-col items-center w-full">
-      <div className="relative w-full max-w-[420px] aspect-square flex items-center justify-center my-2 select-none">
+      <div className="relative w-full max-w-[320px] sm:max-w-[360px] lg:max-w-[375px] aspect-square flex items-center justify-center my-1.5 select-none">
         {/* Pointer */}
         <div
           ref={pointerRef}
-          className="absolute -top-3 left-1/2 -translate-x-1/2 z-30 pointer-events-none"
+          className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none"
         >
           <svg
-            width="42"
-            height="48"
+            width="38"
+            height="44"
             viewBox="0 0 42 48"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
@@ -236,7 +236,7 @@ export function WheelCanvas({
         {/* Solid rim */}
         <div
           ref={wrapperRef}
-          className="w-full h-full rounded-full p-2 bg-zinc-900 border-4 border-zinc-900 relative flex items-center justify-center"
+          className="w-full h-full rounded-full p-1.5 bg-zinc-900 border-2 border-zinc-900 relative flex items-center justify-center"
         >
           <canvas
             ref={canvasRef}
@@ -260,12 +260,12 @@ export function WheelCanvas({
       </div>
 
       {/* Main action button */}
-      <div className="w-full max-w-sm mt-5 flex flex-col items-center">
+      <div className="w-full max-w-sm mt-3.5 flex flex-col items-center">
         <button
           type="button"
           onClick={handleSpin}
           disabled={!canSpin || isSpinning}
-          className="w-full py-3.5 px-6 rounded-xl bg-zinc-900 hover:bg-zinc-800 active:translate-y-px disabled:bg-zinc-200 disabled:text-zinc-500 text-white font-display font-bold text-lg tracking-wide transition-colors cursor-pointer disabled:cursor-not-allowed"
+          className="w-full py-3 px-6 rounded-xl bg-zinc-900 hover:bg-zinc-800 active:translate-y-px disabled:bg-zinc-200 disabled:text-zinc-500 text-white font-display font-bold text-base sm:text-lg tracking-wide transition-colors cursor-pointer disabled:cursor-not-allowed"
         >
           {buttonLabel}
         </button>

@@ -239,34 +239,50 @@ export function App() {
       </div>
 
       {/* Main Layout */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 flex flex-col gap-5">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col gap-3.5">
         {/* Header */}
-        <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#E6E1D6]">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-amber-700 mb-1">
-              ปาร์ตี้จับสลากของขวัญปีใหม่
-            </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900">
-              วงล้อสุ่มสี &amp; รางวัลใหญ่
-            </h1>
+        <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-4 pb-3 border-b border-[#E6E1D6]">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-amber-700">
+                ปาร์ตี้จับสลากของขวัญปีใหม่
+              </p>
+              <h1 className="font-display text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-zinc-900">
+                วงล้อสุ่มสี &amp; รางวัลใหญ่
+              </h1>
+            </div>
+
+            {/* Mobile Sound Toggle */}
+            <button
+              type="button"
+              onClick={toggleSound}
+              title="เปิด/ปิดเสียงเอฟเฟกต์"
+              className="lg:hidden p-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-zinc-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4 text-zinc-900" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-zinc-400" />
+              )}
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
             {/* Identity Pill */}
             <button
               type="button"
               disabled={isSpinning}
               onClick={() => setIsIdentityModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-sm font-medium text-zinc-900 flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 sm:py-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-xs sm:text-sm font-medium text-zinc-900 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
             >
-              <User className="w-4 h-4 text-zinc-600" />
+              <User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-600" />
               <span>
-                ตัวตน:{' '}
+                <span className="hidden sm:inline">ตัวตน: </span>
                 <strong className="font-display">
-                  {myIdentity || 'ยังไม่เลือก'}
+                  {myIdentity || 'เลือกชื่อ'}
                 </strong>
               </span>
-              <span className="text-xs text-zinc-500 underline ml-1">
+              <span className="text-[11px] sm:text-xs text-zinc-500 underline">
                 เปลี่ยน
               </span>
             </button>
@@ -277,59 +293,59 @@ export function App() {
                 type="button"
                 disabled={isSpinning}
                 onClick={() => handleSwitchMode('color')}
-                className={`px-3.5 py-2 rounded-lg font-display font-semibold text-sm flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition-colors cursor-pointer ${
                   mode === 'color'
                     ? 'bg-zinc-900 text-white'
                     : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
                 }`}
               >
-                <Palette className="w-4 h-4" />
-                <span>สุ่มสี ({ALL_COLORS.length} สี)</span>
+                <Palette className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span>สุ่มสี ({ALL_COLORS.length})</span>
               </button>
               <button
                 type="button"
                 disabled={isSpinning}
                 onClick={() => handleSwitchMode('prize')}
-                className={`px-3.5 py-2 rounded-lg font-display font-semibold text-sm flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition-colors cursor-pointer ${
                   mode === 'prize'
                     ? 'bg-zinc-900 text-white'
                     : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
                 }`}
               >
-                <Trophy className="w-4 h-4" />
+                <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 <span>รางวัลใหญ่ ({totalPrizeAmount}฿)</span>
               </button>
             </div>
 
-            {/* Sound Toggle */}
+            {/* Desktop Sound Toggle */}
             <button
               type="button"
               onClick={toggleSound}
               title="เปิด/ปิดเสียงเอฟเฟกต์"
-              className="p-2.5 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-zinc-700 flex items-center gap-1.5 text-sm font-medium transition-colors cursor-pointer"
+              className="hidden lg:flex p-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-zinc-700 items-center gap-1.5 text-sm font-medium transition-colors cursor-pointer"
             >
               {soundEnabled ? (
                 <Volume2 className="w-4 h-4 text-zinc-900" />
               ) : (
                 <VolumeX className="w-4 h-4 text-zinc-400" />
               )}
-              <span className="hidden sm:inline">
-                {soundEnabled ? 'เปิดเสียง' : 'ปิดเสียง'}
-              </span>
+              <span>{soundEnabled ? 'เปิดเสียง' : 'ปิดเสียง'}</span>
             </button>
           </div>
         </header>
 
         {/* Rules Ticker Banner */}
         <section className="rounded-xl bg-black text-white border border-zinc-800 overflow-hidden flex items-center">
-          <div className="bg-zinc-900 border-r border-zinc-800 px-3.5 py-2.5 flex items-center gap-1.5 text-xs font-semibold text-amber-400 shrink-0 z-10">
+          <div className="bg-zinc-900 border-r border-zinc-800 px-2.5 sm:px-3.5 py-2 flex items-center gap-1.5 text-xs font-semibold text-amber-400 shrink-0 z-10">
             <Info className="w-3.5 h-3.5" />
-            <span>กติกาการร่วมสนุก</span>
+            <span>
+              กติกา<span className="hidden sm:inline">การร่วมสนุก</span>
+            </span>
           </div>
-          <div className="flex-1 overflow-hidden py-2.5">
+          <div className="flex-1 overflow-hidden py-2">
             <div className="animate-marquee text-xs sm:text-sm font-medium text-white whitespace-nowrap">
-              <span className="px-6">{tickerText}</span>
-              <span className="px-6" aria-hidden="true">
+              <span className="px-4">{tickerText}</span>
+              <span className="px-4" aria-hidden="true">
                 {tickerText}
               </span>
             </div>
@@ -337,23 +353,20 @@ export function App() {
         </section>
 
         {/* Main Content Grid */}
-        <main className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <main className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
           {/* Left: Wheel */}
-          <section className="lg:col-span-7 bg-white rounded-2xl border border-[#E6E1D6] p-5 sm:p-7 flex flex-col items-center">
+          <section className="lg:col-span-7 bg-white rounded-2xl border border-[#E6E1D6] p-4 sm:p-5 flex flex-col items-center">
             {/* Turn / Mode Status */}
-            <div className="w-full flex flex-col items-center text-center mb-3">
+            <div className="w-full flex flex-col items-center text-center mb-2">
               {mode === 'color' ? (
                 <>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                    คิวการสุ่มสีของคุณ
-                  </span>
-                  <div className="mt-1.5 inline-flex items-center gap-2.5 px-5 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6]">
-                    <span className="font-display text-xl font-bold text-zinc-900">
+                  <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6]">
+                    <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
                       {myIdentity ? `ชื่อของคุณ: ${myIdentity}` : 'ยังไม่ได้เลือกชื่อ'}
                     </span>
                     {myAssignedColor && (
                       <span
-                        className="px-2.5 py-0.5 rounded-md text-xs font-bold border border-black/15"
+                        className="px-2 py-0.5 rounded-md text-xs font-bold border border-black/15"
                         style={{
                           backgroundColor: myAssignedColor.hex,
                           color: myAssignedColor.text,
@@ -363,22 +376,19 @@ export function App() {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-zinc-500 mt-1.5">
+                  <p className="text-xs text-zinc-500 mt-1">
                     เหลือสีในวงล้อ {segments.length} จาก {ALL_COLORS.length} สี
                   </p>
                 </>
               ) : (
                 <>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-amber-700">
-                    ลุ้นรับเงินกองกลาง
-                  </span>
-                  <div className="mt-1.5 inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-amber-50 border border-amber-200">
-                    <Trophy className="w-5 h-5 text-amber-700" />
-                    <span className="font-display text-xl font-bold text-zinc-900">
+                  <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-amber-50 border border-amber-200">
+                    <Trophy className="w-4 h-4 text-amber-700" />
+                    <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
                       รางวัลใหญ่ {totalPrizeAmount} บาท
                     </span>
                   </div>
-                  <p className="text-xs text-zinc-500 mt-1.5">
+                  <p className="text-xs text-zinc-500 mt-1">
                     ผู้มีสิทธิ์ลุ้น {segments.length} คน
                   </p>
                 </>

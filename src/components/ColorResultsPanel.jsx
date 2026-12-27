@@ -29,12 +29,12 @@ export function ColorResultsPanel({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E6E1D6] p-5 sm:p-6 flex flex-col gap-4">
+    <div className="bg-white rounded-2xl border border-[#E6E1D6] p-4 sm:p-5 flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-xl font-bold text-zinc-900">
+        <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-900">
           ตารางผลสุ่มสี ({participants.length} คน)
         </h2>
-        <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold shrink-0">
+        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold shrink-0">
           {assignedCount} / {participants.length} คน
         </span>
       </div>
@@ -48,19 +48,20 @@ export function ColorResultsPanel({
           disabled={isSpinning}
           placeholder="เพิ่มรายชื่อใหม่..."
           maxLength={24}
-          className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] focus:border-zinc-900 focus:bg-white focus:outline-none text-sm text-zinc-900 placeholder:text-zinc-400"
+          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] focus:border-zinc-900 focus:bg-white focus:outline-none text-sm text-zinc-900 placeholder:text-zinc-400"
         />
         <button
           type="submit"
           disabled={isSpinning}
-          className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-sm font-medium flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed"
+          className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-sm font-medium flex items-center gap-1 transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed"
         >
           <Plus className="w-4 h-4" />
           <span>เพิ่ม</span>
         </button>
       </form>
 
-      <div className="flex flex-col gap-2 max-h-[420px] overflow-y-auto pr-1">
+      {/* 2 columns on mobile/tablet, compact 1 column on desktop without inner scroll clipping */}
+      <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5 sm:gap-2">
         {participants.map((name, idx) => {
           const assigned = assignments[name];
           const isMe = myIdentity === name;
@@ -68,7 +69,7 @@ export function ColorResultsPanel({
           return (
             <div
               key={name}
-              className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border ${
+              className={`flex items-center justify-between gap-2 px-2.5 sm:px-3 py-2 rounded-xl border ${
                 isMe
                   ? 'bg-amber-50/70 border-amber-400'
                   : assigned
@@ -76,9 +77,9 @@ export function ColorResultsPanel({
                     : 'bg-white border-zinc-200/80'
               }`}
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                  className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-[11px] sm:text-xs font-bold shrink-0 ${
                     isMe
                       ? 'bg-zinc-900 text-white'
                       : 'bg-zinc-100 text-zinc-600'
@@ -86,31 +87,31 @@ export function ColorResultsPanel({
                 >
                   {idx + 1}
                 </span>
-                <span className="font-display font-semibold text-base text-zinc-900 truncate">
+                <span className="font-display font-semibold text-sm sm:text-base text-zinc-900 truncate">
                   {name}
                 </span>
                 {isMe && (
-                  <span className="text-[11px] px-2 py-0.5 rounded-md bg-zinc-900 text-white font-medium shrink-0">
+                  <span className="hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 text-white font-medium shrink-0">
                     คุณ
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 shrink-0">
                 {assigned ? (
                   <span
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs sm:text-sm font-bold border border-black/15"
+                    className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-bold border border-black/15"
                     style={{
                       backgroundColor: assigned.hex,
                       color: assigned.text,
                     }}
                   >
-                    <Lock className="w-3 h-3 opacity-75" />
+                    <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3 opacity-75" />
                     {assigned.name}
                   </span>
                 ) : (
-                  <span className="text-xs text-zinc-400 italic mr-1">
-                    รอสุ่ม...
+                  <span className="text-[11px] sm:text-xs text-zinc-400 italic">
+                    รอสุ่ม
                   </span>
                 )}
 
@@ -119,9 +120,9 @@ export function ColorResultsPanel({
                   disabled={isSpinning}
                   onClick={() => onRequestDelete(name)}
                   title={`ลบ ${name}`}
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="p-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
               </div>
             </div>
