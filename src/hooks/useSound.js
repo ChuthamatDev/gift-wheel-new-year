@@ -148,6 +148,65 @@ export function useSound() {
     }
   }, [soundEnabled, initAudio]);
 
+  // Playful motorcycle engine double-rev ("บรื้น-บรื้น!")
+  const playRevSound = useCallback(() => {
+    if (!soundEnabled) return;
+    try {
+      initAudio();
+      const ctx = audioCtxRef.current;
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const bursts = [
+        { start: 0, peak: 0.08, end: 0.17, baseFreq: 68, peakFreq: 165 },
+        { start: 0.19, peak: 0.31, end: 0.48, baseFreq: 75, peakFreq: 210 },
+      ];
+
+      bursts.forEach((b) => {
+        const osc = ctx.createOscillator();
+        const subOsc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+
+        osc.type = 'sawtooth';
+        subOsc.type = 'square';
+
+        osc.frequency.setValueAtTime(b.baseFreq, now + b.start);
+        osc.frequency.exponentialRampToValueAtTime(b.peakFreq, now + b.peak);
+        osc.frequency.exponentialRampToValueAtTime(b.baseFreq * 0.9, now + b.end);
+
+        subOsc.frequency.setValueAtTime(b.baseFreq * 0.5, now + b.start);
+        subOsc.frequency.exponentialRampToValueAtTime(b.peakFreq * 0.5, now + b.peak);
+        subOsc.frequency.exponentialRampToValueAtTime(
+          b.baseFreq * 0.45,
+          now + b.end
+        );
+
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(280, now + b.start);
+        filter.frequency.exponentialRampToValueAtTime(920, now + b.peak);
+        filter.frequency.exponentialRampToValueAtTime(320, now + b.end);
+        filter.Q.setValueAtTime(2.2, now + b.start);
+
+        gain.gain.setValueAtTime(0.001, now + b.start);
+        gain.gain.linearRampToValueAtTime(0.18, now + b.start + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + b.end);
+
+        osc.connect(filter);
+        subOsc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(now + b.start);
+        subOsc.start(now + b.start);
+        osc.stop(now + b.end + 0.02);
+        subOsc.stop(now + b.end + 0.02);
+      });
+    } catch {
+      // Ignore
+    }
+  }, [soundEnabled, initAudio]);
+
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev;
@@ -167,5 +226,6 @@ export function useSound() {
     playTickSound,
     playWinSound,
     playEliminateSound,
+    playRevSound,
   };
 }

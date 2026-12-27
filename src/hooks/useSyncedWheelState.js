@@ -15,6 +15,7 @@ const DEFAULT_SHARED_STATE = {
   assignments: {}, // { [personName]: colorObj }
   prizeEliminated: [], // [{ round, name, time, roastBadge, roastTitle, roastBody }]
   prizeWinner: null, // { name, time } | null
+  hostRevCount: 0,
 };
 
 function normalizeAssignments(rawAssignments) {
@@ -49,6 +50,12 @@ function readSharedState() {
               time: parsed.prizeWinner.time,
             }
           : null,
+      hostRevCount:
+        typeof parsed.hostRevCount === 'number' &&
+        Number.isFinite(parsed.hostRevCount) &&
+        parsed.hostRevCount >= 0
+          ? Math.floor(parsed.hostRevCount)
+          : 0,
     };
   } catch {
     return DEFAULT_SHARED_STATE;
@@ -332,6 +339,17 @@ export function useSyncedWheelState() {
     [persistSharedState]
   );
 
+  const incrementHostRev = useCallback(() => {
+    const latest = readSharedState();
+    const nextCount = (latest.hostRevCount || 0) + 1;
+    const nextState = {
+      ...latest,
+      hostRevCount: nextCount,
+    };
+    persistSharedState(nextState);
+    return nextCount;
+  }, [persistSharedState]);
+
   const canPersonSpinColor = useCallback((person) => {
     if (!person) return false;
     const latest = readSharedState();
@@ -354,6 +372,7 @@ export function useSyncedWheelState() {
     assignments: sharedState.assignments,
     prizeEliminated: sharedState.prizeEliminated,
     prizeWinner: sharedState.prizeWinner,
+    hostRevCount: sharedState.hostRevCount,
     isPrizeStarted,
     myIdentity,
     setMyIdentity,
@@ -361,6 +380,7 @@ export function useSyncedWheelState() {
     removeParticipant,
     commitColorAssignment,
     eliminatePrizeParticipant,
+    incrementHostRev,
     canPersonSpinColor,
     canSpinPrize,
   };

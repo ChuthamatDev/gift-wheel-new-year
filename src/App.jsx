@@ -29,6 +29,7 @@ import { PrizeHistoryPanel } from './components/PrizeHistoryPanel';
 import { IdentityModal } from './components/IdentityModal';
 import { ResultModal } from './components/ResultModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import { HostShowcaseCard } from './components/HostShowcaseCard';
 import hostPhoto from '../image/p-tor.jpg';
 
 function pad2(num) {
@@ -51,6 +52,7 @@ export function App() {
     playTickSound,
     playWinSound,
     playEliminateSound,
+    playRevSound,
   } = useSound();
 
   const {
@@ -58,6 +60,7 @@ export function App() {
     assignments,
     prizeEliminated,
     prizeWinner,
+    hostRevCount,
     isPrizeStarted,
     myIdentity,
     setMyIdentity,
@@ -65,6 +68,7 @@ export function App() {
     removeParticipant,
     commitColorAssignment,
     eliminatePrizeParticipant,
+    incrementHostRev,
     canPersonSpinColor,
     canSpinPrize,
   } = useSyncedWheelState();
@@ -258,6 +262,12 @@ export function App() {
     },
     [playWinSound]
   );
+
+  const handleRevHost = useCallback(() => {
+    initAudio();
+    playRevSound();
+    incrementHostRev();
+  }, [initAudio, playRevSound, incrementHostRev]);
 
   const handleSwitchMode = (nextMode) => {
     if (isSpinning) return;
@@ -557,26 +567,42 @@ export function App() {
             />
           </section>
 
-          {/* Right: Results / Elimination Board */}
-          <aside className="lg:col-span-5">
+          {/* Right: Results / Elimination Board + Host Showcase */}
+          <aside className="lg:col-span-5 flex flex-col gap-4">
             {mode === 'color' ? (
-              <ColorResultsPanel
-                participants={participants}
-                assignments={assignments}
-                myIdentity={myIdentity}
-                isSpinning={isSpinning}
-                isListLocked={isPrizeStarted}
-                onRequestAdd={handleRequestAddParticipant}
-                onRequestDelete={handleRequestDeleteParticipant}
-                onToast={showToast}
-              />
+              <>
+                <ColorResultsPanel
+                  participants={participants}
+                  assignments={assignments}
+                  myIdentity={myIdentity}
+                  isSpinning={isSpinning}
+                  isListLocked={isPrizeStarted}
+                  onRequestAdd={handleRequestAddParticipant}
+                  onRequestDelete={handleRequestDeleteParticipant}
+                  onToast={showToast}
+                />
+                <HostShowcaseCard
+                  hostRevCount={hostRevCount}
+                  onRevHost={handleRevHost}
+                />
+              </>
             ) : (
-              <PrizeHistoryPanel
-                participants={participants}
-                prizeEliminated={prizeEliminated}
-                prizeWinner={prizeWinner}
-                isUnlocked={isUnlocked}
-              />
+              <>
+                <PrizeHistoryPanel
+                  participants={participants}
+                  prizeEliminated={prizeEliminated}
+                  prizeWinner={prizeWinner}
+                  isUnlocked={isUnlocked}
+                  hostRevCount={hostRevCount}
+                  onRevHost={handleRevHost}
+                />
+                {prizeEliminated.length > 0 && (
+                  <HostShowcaseCard
+                    hostRevCount={hostRevCount}
+                    onRevHost={handleRevHost}
+                  />
+                )}
+              </>
             )}
           </aside>
         </main>

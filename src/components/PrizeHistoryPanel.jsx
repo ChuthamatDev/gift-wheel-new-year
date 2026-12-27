@@ -1,10 +1,13 @@
 import { Crown, Flame, ShieldCheck, Trophy } from 'lucide-react';
+import { HostShowcaseCard } from './HostShowcaseCard';
 
 export function PrizeHistoryPanel({
   participants,
   prizeEliminated,
   prizeWinner,
   isUnlocked,
+  hostRevCount,
+  onRevHost,
 }) {
   const eliminatedSet = new Set(prizeEliminated.map((e) => e.name));
   const survivors = participants.filter((name) => !eliminatedSet.has(name));
@@ -92,13 +95,12 @@ export function PrizeHistoryPanel({
         </div>
 
         {prizeEliminated.length === 0 ? (
-          <div className="text-center py-6 px-4 rounded-xl bg-[#FAF8F5] border border-dashed border-zinc-300 text-zinc-500 text-xs sm:text-sm">
-            ยังไม่มีผู้ตกรอบ
-            <br />
-            {isUnlocked
-              ? 'กดหมุนวงล้อเพื่อเริ่มคัดออกคนแรกได้เลย!'
-              : 'รอถึงวันที่ 31/12/2026 เวลา 22:00 น. เพื่อเริ่มคัดออกทีละคน'}
-          </div>
+          <HostShowcaseCard
+            variant="waiting"
+            hostRevCount={hostRevCount}
+            onRevHost={onRevHost}
+            isPrizeUnlocked={isUnlocked}
+          />
         ) : (
           <div className="flex flex-col gap-2 max-h-[300px] overflow-y-auto pr-1">
             {prizeEliminated.map((item) => (
