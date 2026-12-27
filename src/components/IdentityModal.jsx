@@ -1,8 +1,8 @@
-import { CheckCircle2, Lock, UserCheck } from "lucide-react";
-import { PARTICIPANTS } from "../constants/gameData";
+import { CheckCircle2, Lock, UserCheck } from 'lucide-react';
 
 export function IdentityModal({
   isOpen,
+  participants,
   assignments,
   currentIdentity,
   onSelectIdentity,
@@ -25,8 +25,8 @@ export function IdentityModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          {PARTICIPANTS.map((name) => {
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+          {participants.map((name) => {
             const assigned = assignments[name];
             const isSelected = currentIdentity === name;
 
@@ -37,26 +37,26 @@ export function IdentityModal({
                 onClick={() => onSelectIdentity(name)}
                 className={`flex flex-col items-start justify-between gap-2 p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   isSelected
-                    ? "border-zinc-900 bg-zinc-900 text-white"
+                    ? 'border-zinc-900 bg-zinc-900 text-white'
                     : assigned
-                      ? "border-zinc-200 bg-zinc-50 hover:border-zinc-300 text-zinc-900"
-                      : "border-zinc-200 bg-white hover:border-zinc-900 text-zinc-900"
+                      ? 'border-zinc-200 bg-zinc-50 hover:border-zinc-300 text-zinc-900'
+                      : 'border-zinc-200 bg-white hover:border-zinc-900 text-zinc-900'
                 }`}
               >
                 <div className="flex items-center justify-between w-full">
-                  <span className="font-display font-bold text-base">
+                  <span className="font-display font-bold text-base truncate">
                     {name}
                   </span>
                   {assigned ? (
                     <Lock
-                      className={`w-3.5 h-3.5 ${
-                        isSelected ? "text-zinc-300" : "text-zinc-400"
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isSelected ? 'text-zinc-300' : 'text-zinc-400'
                       }`}
                     />
                   ) : (
                     <CheckCircle2
-                      className={`w-3.5 h-3.5 ${
-                        isSelected ? "text-amber-400" : "text-zinc-300"
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isSelected ? 'text-amber-400' : 'text-zinc-300'
                       }`}
                     />
                   )}
@@ -76,8 +76,8 @@ export function IdentityModal({
                   <span
                     className={`text-xs ${
                       isSelected
-                        ? "text-zinc-300"
-                        : "text-emerald-700 font-medium"
+                        ? 'text-zinc-300'
+                        : 'text-emerald-700 font-medium'
                     }`}
                   >
                     ยังไม่ได้หมุน

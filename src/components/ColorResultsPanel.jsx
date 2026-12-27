@@ -1,16 +1,43 @@
-import { Check, Copy, Lock } from 'lucide-react';
+import { Check, Copy, Lock, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { PARTICIPANTS } from '../constants/gameData';
 
-export function ColorResultsPanel({ assignments, myIdentity, onToast }) {
+export function ColorResultsPanel({
+  participants,
+  assignments,
+  myIdentity,
+  isSpinning,
+  onRequestAdd,
+  onRequestDelete,
+  onToast,
+}) {
   const [copied, setCopied] = useState(false);
+  const [newName, setNewName] = useState('');
   const assignedCount = Object.keys(assignments).length;
 
+  const handleSubmitAdd = (e) => {
+    e.preventDefault();
+    if (isSpinning) return;
+    const trimmed = newName.trim();
+    if (!trimmed) {
+      onToast('กรุณากรอกชื่อผู้ร่วมสนุกก่อนเพิ่ม', 'error');
+      return;
+    }
+    if (participants.includes(trimmed)) {
+      onToast(`มีชื่อ "${trimmed}" อยู่ในรายชื่อแล้ว`, 'error');
+      return;
+    }
+    onRequestAdd(trimmed, () => setNewName(''));
+  };
+
   const handleCopy = async () => {
-    const tsvText = PARTICIPANTS.map((name) => {
-      const colorName = assignments[name] ? assignments[name].name : 'ยังไม่ได้สุ่ม';
-      return `${name}\t${colorName}`;
-    }).join('\n');
+    const tsvText = participants
+      .map((name) => {
+        const colorName = assignments[name]
+          ? assignments[name].name
+          : 'ยังไม่ได้สุ่ม';
+        return `${name}\t${colorName}`;
+      })
+      .join('\n');
 
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -36,18 +63,37 @@ export function ColorResultsPanel({ assignments, myIdentity, onToast }) {
   return (
     <div className="bg-white rounded-2xl border border-[#E6E1D6] p-5 sm:p-6 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="font-display text-xl font-bold text-zinc-900">
-            ตารางผลสุ่มสี ({PARTICIPANTS.length} คน)
-          </h2>
-        </div>
+        <h2 className="font-display text-xl font-bold text-zinc-900">
+          ตารางผลสุ่มสี ({participants.length} คน)
+        </h2>
         <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold shrink-0">
-          {assignedCount} / {PARTICIPANTS.length} คน
+          {assignedCount} / {participants.length} คน
         </span>
       </div>
 
-      <div className="flex flex-col gap-2 max-h-[430px] overflow-y-auto pr-1">
-        {PARTICIPANTS.map((name, idx) => {
+      {/* Add Participant Form */}
+      <form onSubmit={handleSubmitAdd} className="flex gap-2">
+        <input
+          type="text"
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          disabled={isSpinning}
+          placeholder="เพิ่มรายชื่อใหม่..."
+          maxLength={24}
+          className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] focus:border-zinc-900 focus:bg-white focus:outline-none text-sm text-zinc-900 placeholder:text-zinc-400"
+        />
+        <button
+          type="submit"
+          disabled={isSpinning}
+          className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-sm font-medium flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed"
+        >
+          <Plus className="w-4 h-4" />
+          <span>เพิ่ม</span>
+        </button>
+      </form>
+
+      <div className="flex flex-col gap-2 max-h-[380px] overflow-y-auto pr-1">
+        {participants.map((name, idx) => {
           const assigned = assignments[name];
           const isMe = myIdentity === name;
 
@@ -82,7 +128,7 @@ export function ColorResultsPanel({ assignments, myIdentity, onToast }) {
                 )}
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 {assigned ? (
                   <span
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs sm:text-sm font-bold border border-black/15"
@@ -95,10 +141,20 @@ export function ColorResultsPanel({ assignments, myIdentity, onToast }) {
                     {assigned.name}
                   </span>
                 ) : (
-                  <span className="text-xs text-zinc-400 italic">
+                  <span className="text-xs text-zinc-400 italic mr-1">
                     รอสุ่ม...
                   </span>
                 )}
+
+                <button
+                  type="button"
+                  disabled={isSpinning}
+                  onClick={() => onRequestDelete(name)}
+                  title={`ลบ ${name}`}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
             </div>
           );

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Ban,
+  Info,
   Palette,
   Trophy,
   User,
@@ -8,8 +8,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
-  ALL_COLORS,
-  PARTICIPANTS,
+  getColorPaletteForCount,
   PRIZE_SLICE_COLORS,
 } from './constants/gameData';
 import { useSound } from './hooks/useSound';
@@ -20,12 +19,14 @@ import { ColorResultsPanel } from './components/ColorResultsPanel';
 import { PrizeHistoryPanel } from './components/PrizeHistoryPanel';
 import { IdentityModal } from './components/IdentityModal';
 import { ResultModal } from './components/ResultModal';
+import { ConfirmModal } from './components/ConfirmModal';
 
 export function App() {
   const [mode, setMode] = useState('color'); // 'color' | 'prize'
   const [isSpinning, setIsSpinning] = useState(false);
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
   const [modalResult, setModalResult] = useState(null);
+  const [confirmState, setConfirmState] = useState(null);
   const [toasts, setToasts] = useState([]);
 
   const confettiRef = useRef(null);
@@ -33,11 +34,14 @@ export function App() {
     useSound();
 
   const {
+    participants,
     assignments,
     prizeHistory,
     removeWinnerOnNext,
     myIdentity,
     setMyIdentity,
+    addParticipant,
+    removeParticipant,
     commitColorAssignment,
     addPrizeWinner,
     toggleRemoveWinner,
@@ -52,24 +56,31 @@ export function App() {
     }, 3200);
   }, []);
 
+  const colorPalette = useMemo(
+    () => getColorPaletteForCount(participants.length),
+    [participants.length]
+  );
+
   const segments = useMemo(() => {
     if (mode === 'color') {
       const usedIds = new Set(Object.values(assignments).map((c) => c.id));
-      return ALL_COLORS.filter((c) => !usedIds.has(c.id)).map((c) => ({
-        label: c.name,
-        hex: c.hex,
-        text: c.text,
-        data: c,
-      }));
+      return colorPalette
+        .filter((c) => !usedIds.has(c.id))
+        .map((c) => ({
+          label: c.name,
+          hex: c.hex,
+          text: c.text,
+          data: c,
+        }));
     }
 
-    let pool = [...PARTICIPANTS];
+    let pool = [...participants];
     if (removeWinnerOnNext) {
       const wonNames = new Set(prizeHistory.map((h) => h.name));
       pool = pool.filter((name) => !wonNames.has(name));
     }
     return pool.map((name) => {
-      const origIdx = PARTICIPANTS.indexOf(name);
+      const origIdx = participants.indexOf(name);
       const colorStyle =
         PRIZE_SLICE_COLORS[origIdx % PRIZE_SLICE_COLORS.length];
       return {
@@ -79,7 +90,7 @@ export function App() {
         data: name,
       };
     });
-  }, [mode, assignments, removeWinnerOnNext, prizeHistory]);
+  }, [mode, assignments, colorPalette, participants, removeWinnerOnNext, prizeHistory]);
 
   const myAssignedColor = myIdentity ? assignments[myIdentity] : null;
   const canSpin = useMemo(() => {
@@ -95,19 +106,12 @@ export function App() {
     if (mode === 'color') {
       if (!myIdentity) return 'กรุณาเลือกชื่อของคุณก่อน';
       if (myAssignedColor) return `${myIdentity} หมุนรับ${myAssignedColor.name}แล้ว`;
-      if (segments.length === 0) return 'สุ่มครบทั้ง 9 คนแล้ว';
+      if (segments.length === 0) return `สุ่มครบทั้ง ${participants.length} คนแล้ว`;
       return `หมุนสุ่มสีให้ "${myIdentity}"`;
     }
     if (segments.length === 0) return 'สุ่มครบทุกคนแล้ว';
     return 'หมุนสุ่มรางวัลใหญ่ 450฿';
-  }, [isSpinning, mode, myIdentity, myAssignedColor, segments.length]);
-
-  const spinDisabledReason = useMemo(() => {
-    if (mode === 'color' && myIdentity && myAssignedColor) {
-      return 'คุณได้หมุนวงล้อไปแล้ว ระบบล็อกผลถาวร (ไม่สามารถหมุนซ้ำได้)';
-    }
-    return null;
-  }, [mode, myIdentity, myAssignedColor]);
+  }, [isSpinning, mode, myIdentity, myAssignedColor, segments.length, participants.length]);
 
   const handleSpinStart = useCallback(() => {
     if (mode === 'color') {
@@ -171,6 +175,46 @@ export function App() {
     setMyIdentity(name);
     setIsIdentityModalOpen(false);
     showToast(`เลือกตัวตนเป็น "${name}" ในแท็บนี้แล้ว`, 'info');
+  };
+
+  const handleRequestAddParticipant = (name, onAfterAdd) => {
+    setConfirmState({
+      title: 'ยืนยันการเพิ่มรายชื่อ',
+      message: `คุณต้องการเพิ่ม "${name}" เข้ารายชื่อผู้ร่วมสนุกใช่หรือไม่?`,
+      confirmLabel: 'เพิ่มรายชื่อ',
+      variant: 'primary',
+      onConfirm: () => {
+        const res = addParticipant(name);
+        if (res.ok) {
+          onAfterAdd?.();
+          showToast(`เพิ่ม "${res.name}" เข้ารายชื่อแล้ว`, 'success');
+        } else if (res.reason === 'duplicate') {
+          showToast(`มีชื่อ "${name}" อยู่ในรายชื่อแล้ว`, 'error');
+        }
+        setConfirmState(null);
+      },
+    });
+  };
+
+  const handleRequestDeleteParticipant = (name) => {
+    if (participants.length <= 1) {
+      showToast('ต้องมีรายชื่อผู้ร่วมสนุกอย่างน้อย 1 คน', 'error');
+      return;
+    }
+    const hasAssigned = Boolean(assignments[name]);
+    setConfirmState({
+      title: 'ยืนยันการลบรายชื่อ',
+      message: hasAssigned
+        ? `คุณต้องการลบ "${name}" ออกจากรายชื่อใช่หรือไม่? (สีที่ ${name} สุ่มไว้จะถูกล้างและคืนกลับเข้าวงล้อ)`
+        : `คุณต้องการลบ "${name}" ออกจากรายชื่อใช่หรือไม่?`,
+      confirmLabel: 'ลบรายชื่อ',
+      variant: 'danger',
+      onConfirm: () => {
+        removeParticipant(name);
+        showToast(`ลบ "${name}" ออกจากรายชื่อแล้ว`, 'info');
+        setConfirmState(null);
+      },
+    });
   };
 
   const assignedCount = Object.keys(assignments).length;
@@ -243,7 +287,7 @@ export function App() {
                 }`}
               >
                 <Palette className="w-4 h-4" />
-                <span>สุ่มสี (9 คน)</span>
+                <span>สุ่มสี ({participants.length} คน)</span>
               </button>
               <button
                 type="button"
@@ -279,22 +323,21 @@ export function App() {
           </div>
         </header>
 
-        {/* Rules Banner */}
-        <section className="rounded-xl bg-white border border-[#E6E1D6] px-4 py-3 sm:px-5">
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 text-center text-sm text-zinc-700">
-            <span className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 text-red-700 px-2.5 py-0.5 rounded-md text-xs font-semibold shrink-0">
-              <Ban className="w-3.5 h-3.5" />
-              กติกาสำคัญ
-            </span>
-            <p>
-              <strong className="text-zinc-900">
-                ห้ามใช้/ห้ามห่อของกิน ขนม น้ำ เครื่องดื่ม
-              </strong>{' '}
-              นอกนั้นได้หมด • งบของขวัญ{' '}
-              <strong className="text-zinc-900">150 บาท/คน</strong> •
-              กองกลางรางวัลใหญ่{' '}
-              <strong className="text-zinc-900">50 บาท/คน (รวม 450 บาท)</strong>
-            </p>
+        {/* Rules Ticker Banner */}
+        <section className="rounded-xl bg-black text-white border border-zinc-800 overflow-hidden flex items-center">
+          <div className="bg-zinc-900 border-r border-zinc-800 px-3.5 py-2.5 flex items-center gap-1.5 text-xs font-semibold text-amber-400 shrink-0 z-10">
+            <Info className="w-3.5 h-3.5" />
+            <span>กติกาการร่วมสนุก</span>
+          </div>
+          <div className="flex-1 overflow-hidden py-2.5">
+            <div className="animate-marquee text-xs sm:text-sm font-medium text-white whitespace-nowrap">
+              <span className="px-6">
+                งบของขวัญ 150 บาท/ท่าน • กองกลางรางวัลใหญ่ 50 บาท/ท่าน (รวม 450 บาท) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ)
+              </span>
+              <span className="px-6" aria-hidden="true">
+                งบของขวัญ 150 บาท/ท่าน • กองกลางรางวัลใหญ่ 50 บาท/ท่าน (รวม 450 บาท) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ)
+              </span>
+            </div>
           </div>
         </section>
 
@@ -326,8 +369,8 @@ export function App() {
                     )}
                   </div>
                   <p className="text-xs text-zinc-500 mt-1.5">
-                    เหลือสีในวงล้อ {ALL_COLORS.length - assignedCount} จาก{' '}
-                    {ALL_COLORS.length} สี
+                    เหลือสีในวงล้อ {Math.max(0, colorPalette.length - assignedCount)} จาก{' '}
+                    {colorPalette.length} สี
                   </p>
                 </>
               ) : (
@@ -353,7 +396,6 @@ export function App() {
               mode={mode}
               canSpin={canSpin}
               isSpinning={isSpinning}
-              spinDisabledReason={spinDisabledReason}
               onSpinStart={handleSpinStart}
               onTick={playTickSound}
               onSpinComplete={handleSpinComplete}
@@ -365,8 +407,12 @@ export function App() {
           <aside className="lg:col-span-5">
             {mode === 'color' ? (
               <ColorResultsPanel
+                participants={participants}
                 assignments={assignments}
                 myIdentity={myIdentity}
+                isSpinning={isSpinning}
+                onRequestAdd={handleRequestAddParticipant}
+                onRequestDelete={handleRequestDeleteParticipant}
                 onToast={showToast}
               />
             ) : (
@@ -383,6 +429,7 @@ export function App() {
       {/* Identity Selection Modal */}
       <IdentityModal
         isOpen={!myIdentity || isIdentityModalOpen}
+        participants={participants}
         assignments={assignments}
         currentIdentity={myIdentity}
         onSelectIdentity={handleSelectIdentity}
@@ -391,6 +438,13 @@ export function App() {
 
       {/* Spin Result Modal */}
       <ResultModal result={modalResult} onClose={() => setModalResult(null)} />
+
+      {/* Confirm Modal for Create / Delete */}
+      <ConfirmModal
+        confirmState={confirmState}
+        onConfirm={() => confirmState?.onConfirm?.()}
+        onCancel={() => setConfirmState(null)}
+      />
     </div>
   );
 }

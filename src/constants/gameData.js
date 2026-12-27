@@ -1,4 +1,4 @@
-export const PARTICIPANTS = [
+export const DEFAULT_PARTICIPANTS = [
   'ตี๋',
   'ฟิว',
   'ต่อ',
@@ -21,6 +21,20 @@ export const ALL_COLORS = [
   { id: 'white', name: 'สีขาว', hex: '#FFFFFF', text: '#18181B' },
   { id: 'black', name: 'สีดำ', hex: '#18181B', text: '#FFFFFF' },
 ];
+
+export const EXTRA_COLORS = [
+  { id: 'teal', name: 'สีเขียวมิ้นท์', hex: '#0D9488', text: '#FFFFFF' },
+  { id: 'navy', name: 'สีกรมท่า', hex: '#1E3A8A', text: '#FFFFFF' },
+  { id: 'brown', name: 'สีน้ำตาล', hex: '#92400E', text: '#FFFFFF' },
+  { id: 'gray', name: 'สีเทา', hex: '#64748B', text: '#FFFFFF' },
+  { id: 'indigo', name: 'สีคราม', hex: '#4F46E5', text: '#FFFFFF' },
+  { id: 'lime', name: 'สีเขียวอ่อน', hex: '#65A30D', text: '#FFFFFF' },
+];
+
+export function getColorPaletteForCount(count) {
+  if (count <= ALL_COLORS.length) return ALL_COLORS;
+  return [...ALL_COLORS, ...EXTRA_COLORS].slice(0, count);
+}
 
 export const PRIZE_SLICE_COLORS = [
   { hex: '#DC2626', text: '#FFFFFF' },
