@@ -1,3 +1,11 @@
+export const HOST_SONG = {
+  title: 'เด๋อ - โจอี้ ภูวศิษฐ์ (JOEY PHUWASIT)',
+  youtubeId: 'JpB0UtlKG2Y',
+  startSeconds: 68, // 01:08
+  startLabel: '01:08',
+  watchUrl: 'https://www.youtube.com/watch?v=JpB0UtlKG2Y&t=68s',
+};
+
 export const HOST_SONG_A_QUOTES = [
   'เวฟน้ำเงินอาจไม่แรงเท่าใจ แต่เรื่องเป็นเจ้าภาพ พี่ไม่เคยแผ่ว',
   'หมวกกันน็อกสีชมพู ไม่ได้แปลว่าพี่หวาน แต่แปลว่าพี่พร้อมซิ่งไปรับรางวัลใหญ่พิเศษแทน',

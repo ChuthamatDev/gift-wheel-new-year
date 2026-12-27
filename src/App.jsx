@@ -584,6 +584,7 @@ export function App() {
                 <HostShowcaseCard
                   hostRevCount={hostRevCount}
                   onRevHost={handleRevHost}
+                  soundEnabled={soundEnabled}
                 />
               </>
             ) : (
@@ -595,11 +596,13 @@ export function App() {
                   isUnlocked={isUnlocked}
                   hostRevCount={hostRevCount}
                   onRevHost={handleRevHost}
+                  soundEnabled={soundEnabled}
                 />
                 {prizeEliminated.length > 0 && (
                   <HostShowcaseCard
                     hostRevCount={hostRevCount}
                     onRevHost={handleRevHost}
+                    soundEnabled={soundEnabled}
                   />
                 )}
               </>

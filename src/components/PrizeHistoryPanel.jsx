@@ -8,6 +8,7 @@ export function PrizeHistoryPanel({
   isUnlocked,
   hostRevCount,
   onRevHost,
+  soundEnabled,
 }) {
   const eliminatedSet = new Set(prizeEliminated.map((e) => e.name));
   const survivors = participants.filter((name) => !eliminatedSet.has(name));
@@ -99,6 +100,7 @@ export function PrizeHistoryPanel({
             variant="waiting"
             hostRevCount={hostRevCount}
             onRevHost={onRevHost}
+            soundEnabled={soundEnabled}
             isPrizeUnlocked={isUnlocked}
           />
         ) : (
