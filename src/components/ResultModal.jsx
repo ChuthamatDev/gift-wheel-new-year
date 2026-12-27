@@ -1,4 +1,4 @@
-import { Gift, Lock, Trophy } from 'lucide-react';
+import { Gift, Trophy } from 'lucide-react';
 
 export function ResultModal({ result, onClose }) {
   if (!result) return null;
@@ -16,7 +16,7 @@ export function ResultModal({ result, onClose }) {
 
         <p className="text-sm text-zinc-500 font-medium mb-1">
           {result.type === 'color'
-            ? 'ผลสุ่มสีของขวัญปีใหม่ (บันทึกถาวรแล้ว)'
+            ? 'ผลสุ่มสีของขวัญปีใหม่'
             : `ผู้โชคดีรางวัลใหญ่ (รอบที่ ${result.round})`}
         </p>
 
@@ -37,10 +37,6 @@ export function ResultModal({ result, onClose }) {
               }}
             >
               {result.color.name}
-            </div>
-            <div className="inline-flex items-center gap-1.5 text-xs text-zinc-500 mt-1">
-              <Lock className="w-3.5 h-3.5" />
-              <span>ล็อกผลเรียบร้อย ไม่สามารถหมุนซ้ำได้</span>
             </div>
           </div>
         ) : (

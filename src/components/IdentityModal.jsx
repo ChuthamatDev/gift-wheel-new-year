@@ -1,5 +1,5 @@
-import { CheckCircle2, Lock, UserCheck } from 'lucide-react';
-import { PARTICIPANTS } from '../constants/gameData';
+import { CheckCircle2, Lock, UserCheck } from "lucide-react";
+import { PARTICIPANTS } from "../constants/gameData";
 
 export function IdentityModal({
   isOpen,
@@ -22,13 +22,6 @@ export function IdentityModal({
             <h2 className="font-display text-2xl font-bold text-zinc-900">
               คุณคือใครในรายชื่อนี้?
             </h2>
-            <p className="text-sm text-zinc-600 mt-1">
-              เลือกชื่อของคุณเพื่อใช้งานในแท็บนี้ ทุกคนจะเห็นผลลัพธ์จาก{' '}
-              <code className="text-xs bg-zinc-100 px-1.5 py-0.5 rounded border border-zinc-200">
-                localStorage
-              </code>{' '}
-              ชุดเดียวกัน และแต่ละคนหมุนสุ่มสีได้เพียง 1 ครั้งเท่านั้น
-            </p>
           </div>
         </div>
 
@@ -44,10 +37,10 @@ export function IdentityModal({
                 onClick={() => onSelectIdentity(name)}
                 className={`flex flex-col items-start justify-between gap-2 p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   isSelected
-                    ? 'border-zinc-900 bg-zinc-900 text-white'
+                    ? "border-zinc-900 bg-zinc-900 text-white"
                     : assigned
-                      ? 'border-zinc-200 bg-zinc-50 hover:border-zinc-300 text-zinc-900'
-                      : 'border-zinc-200 bg-white hover:border-zinc-900 text-zinc-900'
+                      ? "border-zinc-200 bg-zinc-50 hover:border-zinc-300 text-zinc-900"
+                      : "border-zinc-200 bg-white hover:border-zinc-900 text-zinc-900"
                 }`}
               >
                 <div className="flex items-center justify-between w-full">
@@ -57,13 +50,13 @@ export function IdentityModal({
                   {assigned ? (
                     <Lock
                       className={`w-3.5 h-3.5 ${
-                        isSelected ? 'text-zinc-300' : 'text-zinc-400'
+                        isSelected ? "text-zinc-300" : "text-zinc-400"
                       }`}
                     />
                   ) : (
                     <CheckCircle2
                       className={`w-3.5 h-3.5 ${
-                        isSelected ? 'text-amber-400' : 'text-zinc-300'
+                        isSelected ? "text-amber-400" : "text-zinc-300"
                       }`}
                     />
                   )}
@@ -82,7 +75,9 @@ export function IdentityModal({
                 ) : (
                   <span
                     className={`text-xs ${
-                      isSelected ? 'text-zinc-300' : 'text-emerald-700 font-medium'
+                      isSelected
+                        ? "text-zinc-300"
+                        : "text-emerald-700 font-medium"
                     }`}
                   >
                     ยังไม่ได้หมุน

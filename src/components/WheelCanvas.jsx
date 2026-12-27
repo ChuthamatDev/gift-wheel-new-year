@@ -261,7 +261,7 @@ export function WheelCanvas({
       </div>
 
       {/* Main action button */}
-      <div className="w-full max-w-sm mt-5 flex flex-col items-center gap-2">
+      <div className="w-full max-w-sm mt-5 flex flex-col items-center">
         <button
           type="button"
           onClick={handleSpin}
@@ -270,13 +270,6 @@ export function WheelCanvas({
         >
           {buttonLabel}
         </button>
-        {spinDisabledReason ? (
-          <p className="text-xs text-zinc-500 text-center">{spinDisabledReason}</p>
-        ) : (
-          <p className="text-xs text-zinc-500 text-center">
-            กดปุ่มด้านบนหรือคลิกที่วงล้อเพื่อหมุน (หมุนได้คนละ 1 ครั้งเท่านั้น)
-          </p>
-        )}
       </div>
     </div>
   );

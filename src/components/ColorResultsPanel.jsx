@@ -40,9 +40,6 @@ export function ColorResultsPanel({ assignments, myIdentity, onToast }) {
           <h2 className="font-display text-xl font-bold text-zinc-900">
             ตารางผลสุ่มสี ({PARTICIPANTS.length} คน)
           </h2>
-          <p className="text-xs text-zinc-500 mt-0.5">
-            ทุกคนเห็นผลลัพธ์เดียวกันแบบเรียลไทม์ • หมุนแล้วล็อกถาวร
-          </p>
         </div>
         <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold shrink-0">
           {assignedCount} / {PARTICIPANTS.length} คน
