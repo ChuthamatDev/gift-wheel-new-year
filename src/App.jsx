@@ -3,7 +3,9 @@ import {
   Clock,
   Crown,
   Info,
+  Instagram,
   Lock,
+  MapPin,
   Palette,
   Trophy,
   User,
@@ -12,8 +14,8 @@ import {
 } from 'lucide-react';
 import {
   ALL_COLORS,
+  EVENT_INFO,
   getAvailableColors,
-  PRIZE_PER_PERSON,
   PRIZE_SLICE_COLORS,
 } from './constants/gameData';
 import { PRIZE_UNLOCK_LABEL } from './constants/roastMessages';
@@ -27,6 +29,7 @@ import { PrizeHistoryPanel } from './components/PrizeHistoryPanel';
 import { IdentityModal } from './components/IdentityModal';
 import { ResultModal } from './components/ResultModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import hostPhoto from '../image/p-tor.jpg';
 
 function pad2(num) {
   return String(num).padStart(2, '0');
@@ -76,8 +79,6 @@ export function App() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3200);
   }, []);
-
-  const totalPrizeAmount = participants.length * PRIZE_PER_PERSON;
 
   const segments = useMemo(() => {
     if (mode === 'color') {
@@ -136,7 +137,7 @@ export function App() {
       return `หมุนสุ่มสีให้ "${myIdentity}"`;
     }
     if (prizeWinner) {
-      return `ผู้โชคดีคือ "${prizeWinner.name}" (${prizeWinner.amount}฿)`;
+      return `ผู้โชคดีรางวัลใหญ่พิเศษคือ "${prizeWinner.name}"`;
     }
     if (!isUnlocked) {
       return `เปิดหมุน ${PRIZE_UNLOCK_LABEL}`;
@@ -171,11 +172,11 @@ export function App() {
       }
     } else {
       if (!isUnlocked) {
-        showToast(`รางวัลใหญ่เปิดหมุนวันที่ ${PRIZE_UNLOCK_LABEL}`, 'error');
+        showToast(`รางวัลใหญ่พิเศษเปิดหมุนวันที่ ${PRIZE_UNLOCK_LABEL}`, 'error');
         return false;
       }
       if (!canSpinPrize()) {
-        showToast('การคัดออกรางวัลใหญ่จบลงแล้ว', 'info');
+        showToast('การคัดออกรางวัลใหญ่พิเศษจบลงแล้ว', 'info');
         return false;
       }
     }
@@ -253,7 +254,6 @@ export function App() {
       setModalResult({
         type: 'prize_winner',
         person: winner.name,
-        amount: winner.amount,
       });
     },
     [playWinSound]
@@ -272,7 +272,7 @@ export function App() {
 
   const handleRequestAddParticipant = (name, onAfterAdd) => {
     if (isPrizeStarted) {
-      showToast('ไม่สามารถเพิ่มรายชื่อได้หลังเริ่มคัดออกรางวัลใหญ่แล้ว', 'error');
+      showToast('ไม่สามารถเพิ่มรายชื่อได้หลังเริ่มคัดออกรางวัลใหญ่พิเศษแล้ว', 'error');
       return;
     }
     setConfirmState({
@@ -288,7 +288,7 @@ export function App() {
         } else if (res.reason === 'duplicate') {
           showToast(`มีชื่อ "${name}" อยู่ในรายชื่อแล้ว`, 'error');
         } else if (res.reason === 'prize_started') {
-          showToast('ล็อกรายชื่อแล้วเนื่องจากเริ่มคัดออกรางวัลใหญ่', 'error');
+          showToast('ล็อกรายชื่อแล้วเนื่องจากเริ่มคัดออกรางวัลใหญ่พิเศษ', 'error');
         }
         setConfirmState(null);
       },
@@ -297,7 +297,7 @@ export function App() {
 
   const handleRequestDeleteParticipant = (name) => {
     if (isPrizeStarted) {
-      showToast('ไม่สามารถลบรายชื่อได้หลังเริ่มคัดออกรางวัลใหญ่แล้ว', 'error');
+      showToast('ไม่สามารถลบรายชื่อได้หลังเริ่มคัดออกรางวัลใหญ่พิเศษแล้ว', 'error');
       return;
     }
     if (participants.length <= 2) {
@@ -317,21 +317,23 @@ export function App() {
         if (res.ok) {
           showToast(`ลบ "${name}" ออกจากรายชื่อแล้ว`, 'info');
         } else if (res.reason === 'prize_started') {
-          showToast('ล็อกรายชื่อแล้วเนื่องจากเริ่มคัดออกรางวัลใหญ่', 'error');
+          showToast('ล็อกรายชื่อแล้วเนื่องจากเริ่มคัดออกรางวัลใหญ่พิเศษ', 'error');
+        } else if (res.reason === 'min_participants') {
+          showToast('ต้องมีรายชื่อผู้ร่วมสนุกอย่างน้อย 2 คน', 'error');
         }
         setConfirmState(null);
       },
     });
   };
 
-  const tickerText = `งบของขวัญ 150 บาท/ท่าน • กองกลางรางวัลใหญ่ ${PRIZE_PER_PERSON} บาท/ท่าน (รวม ${totalPrizeAmount} บาท) เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ)`;
+  const tickerText = `งบของขวัญ 150 บาท/ท่าน • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ) • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-zinc-900">
+    <div className="min-h-screen bg-[#FAF8F5] text-zinc-900 flex flex-col">
       <ConfettiOverlay ref={confettiRef} />
 
       {/* Toast Container */}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-5 right-5 z-[65] flex flex-col gap-2 pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -349,7 +351,7 @@ export function App() {
       </div>
 
       {/* Main Layout */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col gap-3.5">
+      <div className="max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-4 flex-1 flex flex-col gap-3.5">
         {/* Header */}
         <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-4 pb-3 border-b border-[#E6E1D6]">
           <div className="flex items-center justify-between gap-2">
@@ -358,7 +360,7 @@ export function App() {
                 ปาร์ตี้จับสลากของขวัญปีใหม่
               </p>
               <h1 className="font-display text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-zinc-900">
-                วงล้อสุ่มสี &amp; รางวัลใหญ่
+                วงล้อสุ่มสี &amp; รางวัลใหญ่พิเศษ
               </h1>
             </div>
 
@@ -427,7 +429,7 @@ export function App() {
                 ) : (
                   <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 )}
-                <span>รางวัลใหญ่ ({totalPrizeAmount}฿)</span>
+                <span>รางวัลใหญ่พิเศษ</span>
               </button>
             </div>
 
@@ -501,8 +503,7 @@ export function App() {
                   <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-amber-100 border border-amber-300">
                     <Crown className="w-4 h-4 text-amber-800" />
                     <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
-                      ผู้โชคดีคนสุดท้าย: {prizeWinner.name} ({prizeWinner.amount}
-                      ฿)
+                      ผู้โชคดีรางวัลใหญ่พิเศษ: {prizeWinner.name}
                     </span>
                   </div>
                   <p className="text-xs text-zinc-500 mt-1">
@@ -528,7 +529,7 @@ export function App() {
                   <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-amber-50 border border-amber-200">
                     <Trophy className="w-4 h-4 text-amber-700" />
                     <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
-                      คัดออกทีละคน • คนสุดท้ายรับ {totalPrizeAmount} บาท
+                      คัดออกทีละคน • คนสุดท้ายรับรางวัลใหญ่พิเศษ
                     </span>
                     {isTestUnlocked && !isTimeReached && (
                       <span className="px-2 py-0.5 rounded bg-zinc-900 text-amber-300 text-[10px] font-bold">
@@ -579,6 +580,37 @@ export function App() {
             )}
           </aside>
         </main>
+
+        {/* Event Venue & Host Footer */}
+        <footer className="mt-auto pt-3 border-t border-[#E6E1D6] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-600">
+          <div className="inline-flex items-center gap-1.5">
+            <MapPin className="w-3.5 h-3.5 text-red-600 shrink-0" />
+            <span>
+              <strong className="text-zinc-900">สถานที่จัดงาน:</strong>{' '}
+              {EVENT_INFO.venue}
+            </span>
+          </div>
+
+          <a
+            href={EVENT_INFO.hostUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-zinc-800 font-medium transition-colors"
+          >
+            <img
+              src={hostPhoto}
+              alt="รูปเจ้าภาพงาน"
+              className="w-8 h-8 rounded-full object-cover object-top border border-zinc-300 shrink-0"
+            />
+            <span className="inline-flex items-center gap-1.5">
+              <span>เจ้าภาพโดย:</span>
+              <strong className="text-zinc-900 underline">
+                {EVENT_INFO.hostLabel}
+              </strong>
+              <Instagram className="w-3.5 h-3.5 text-pink-600 shrink-0" />
+            </span>
+          </a>
+        </footer>
       </div>
 
       {/* Identity Selection Modal */}

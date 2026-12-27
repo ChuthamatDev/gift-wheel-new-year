@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { CheckCircle2, Lock, UserCheck } from 'lucide-react';
 
 export function IdentityModal({
@@ -8,6 +9,15 @@ export function IdentityModal({
   onSelectIdentity,
   onClose,
 }) {
+  useEffect(() => {
+    if (!isOpen || !onClose) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (

@@ -10,7 +10,11 @@ export const DEFAULT_PARTICIPANTS = [
   'โบ้',
 ];
 
-export const PRIZE_PER_PERSON = 50;
+export const EVENT_INFO = {
+  venue: 'บ้านแปดอุ้ม ต.โดมประดิษฐ์ อ.น้ำยืน',
+  hostLabel: '@minari01_',
+  hostUrl: 'https://www.instagram.com/minari01_/',
+};
 
 export const ALL_COLORS = [
   { id: 'red', name: 'สีแดง', hex: '#DC2626', text: '#FFFFFF' },
@@ -28,6 +32,16 @@ export const ALL_COLORS = [
 ];
 
 /**
+ * Normalizes legacy color assignments (e.g. old id 'blue' for 'สีฟ้า') to current ALL_COLORS entries.
+ */
+export function resolveColorId(assigned) {
+  if (!assigned) return null;
+  if (ALL_COLORS.some((c) => c.id === assigned.id)) return assigned.id;
+  const byName = ALL_COLORS.find((c) => c.name === assigned.name);
+  return byName ? byName.id : null;
+}
+
+/**
  * Returns colors with the lowest usage count so 1-12 people get unique colors,
  * and 13+ people cycle fairly without running out of colors.
  */
@@ -37,8 +51,9 @@ export function getAvailableColors(assignments) {
     usage[c.id] = 0;
   }
   for (const assigned of Object.values(assignments)) {
-    if (assigned && usage[assigned.id] !== undefined) {
-      usage[assigned.id] += 1;
+    const resolvedId = resolveColorId(assigned);
+    if (resolvedId && usage[resolvedId] !== undefined) {
+      usage[resolvedId] += 1;
     }
   }
   const minUsage = Math.min(...Object.values(usage));

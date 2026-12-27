@@ -1,5 +1,4 @@
 import { Crown, Flame, ShieldCheck, Trophy } from 'lucide-react';
-import { PRIZE_PER_PERSON } from '../constants/gameData';
 
 export function PrizeHistoryPanel({
   participants,
@@ -7,7 +6,6 @@ export function PrizeHistoryPanel({
   prizeWinner,
   isUnlocked,
 }) {
-  const totalPrize = participants.length * PRIZE_PER_PERSON;
   const eliminatedSet = new Set(prizeEliminated.map((e) => e.name));
   const survivors = participants.filter((name) => !eliminatedSet.has(name));
 
@@ -17,11 +15,10 @@ export function PrizeHistoryPanel({
         <div>
           <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-900 flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-600 shrink-0" />
-            <span>กระดานคัดออกรางวัลใหญ่</span>
+            <span>กระดานคัดออกรางวัลใหญ่พิเศษ</span>
           </h2>
           <p className="text-xs text-zinc-500 mt-0.5">
-            คัดออกทีละคน • คนสุดท้ายรับ {totalPrize} บาท ({PRIZE_PER_PERSON}฿ ×{' '}
-            {participants.length} คน)
+            คัดออกทีละคน • ผู้รอดชีวิตคนสุดท้ายรับรางวัลใหญ่พิเศษ
           </p>
         </div>
         <span
@@ -52,12 +49,12 @@ export function PrizeHistoryPanel({
                 {prizeWinner.name}
               </p>
               <p className="text-xs text-amber-800">
-                ยืนหนึ่งรับทรัพย์ • เวลา {prizeWinner.time} น.
+                คว้ารางวัลใหญ่พิเศษ • เวลา {prizeWinner.time} น.
               </p>
             </div>
           </div>
-          <span className="px-3 py-1.5 rounded-xl bg-zinc-900 text-white font-display font-bold text-sm shrink-0">
-            {prizeWinner.amount}฿
+          <span className="px-3 py-1.5 rounded-xl bg-zinc-900 text-white font-display font-bold text-xs shrink-0">
+            รางวัลใหญ่พิเศษ
           </span>
         </div>
       )}

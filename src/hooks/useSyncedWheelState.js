@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ALL_COLORS,
   CHANNEL_NAME,
   DEFAULT_PARTICIPANTS,
   getAvailableColors,
-  PRIZE_PER_PERSON,
+  resolveColorId,
   SESSION_IDENTITY_KEY,
   STORAGE_KEY,
 } from '../constants/gameData';
@@ -13,8 +14,19 @@ const DEFAULT_SHARED_STATE = {
   participants: DEFAULT_PARTICIPANTS,
   assignments: {}, // { [personName]: colorObj }
   prizeEliminated: [], // [{ round, name, time, roastBadge, roastTitle, roastBody }]
-  prizeWinner: null, // { name, amount, time } | null
+  prizeWinner: null, // { name, time } | null
 };
+
+function normalizeAssignments(rawAssignments) {
+  if (!rawAssignments || typeof rawAssignments !== 'object') return {};
+  const normalized = {};
+  for (const [person, color] of Object.entries(rawAssignments)) {
+    const resolvedId = resolveColorId(color);
+    const matched = ALL_COLORS.find((c) => c.id === resolvedId);
+    normalized[person] = matched || color;
+  }
+  return normalized;
+}
 
 function readSharedState() {
   try {
@@ -26,16 +38,16 @@ function readSharedState() {
         Array.isArray(parsed.participants) && parsed.participants.length > 0
           ? parsed.participants
           : DEFAULT_PARTICIPANTS,
-      assignments:
-        parsed.assignments && typeof parsed.assignments === 'object'
-          ? parsed.assignments
-          : {},
+      assignments: normalizeAssignments(parsed.assignments),
       prizeEliminated: Array.isArray(parsed.prizeEliminated)
         ? parsed.prizeEliminated
         : [],
       prizeWinner:
         parsed.prizeWinner && typeof parsed.prizeWinner === 'object'
-          ? parsed.prizeWinner
+          ? {
+              name: parsed.prizeWinner.name,
+              time: parsed.prizeWinner.time,
+            }
           : null,
     };
   } catch {
@@ -93,7 +105,10 @@ export function useSyncedWheelState() {
       channelRef.current = new BroadcastChannel(CHANNEL_NAME);
       channelRef.current.onmessage = (event) => {
         if (event.data?.type === 'STATE_UPDATE' && event.data.payload) {
-          setSharedState(event.data.payload);
+          setSharedState({
+            ...event.data.payload,
+            assignments: normalizeAssignments(event.data.payload.assignments),
+          });
         }
       };
     }
@@ -177,6 +192,10 @@ export function useSyncedWheelState() {
         setSharedState(latest);
         return { ok: false, reason: 'prize_started' };
       }
+      if (latest.participants.length <= 2) {
+        setSharedState(latest);
+        return { ok: false, reason: 'min_participants' };
+      }
 
       const nextParticipants = latest.participants.filter((p) => p !== name);
       const nextAssignments = { ...latest.assignments };
@@ -239,7 +258,6 @@ export function useSyncedWheelState() {
     [persistSharedState]
   );
 
-  // Eliminate 1 participant per spin; when 1 survivor remains, crown them as Grand Prize Winner
   const eliminatePrizeParticipant = useCallback(
     (eliminatedName) => {
       const latest = readSharedState();
@@ -264,7 +282,6 @@ export function useSyncedWheelState() {
       }
 
       const round = latest.prizeEliminated.length + 1;
-      const amount = latest.participants.length * PRIZE_PER_PERSON;
       const survivorsAfter = survivorsBefore.filter(
         (p) => p !== eliminatedName
       );
@@ -275,7 +292,6 @@ export function useSyncedWheelState() {
         round,
         isLastElimination,
         usedTitles,
-        amount,
       });
 
       const time = new Date().toLocaleTimeString('th-TH', {
@@ -295,7 +311,6 @@ export function useSyncedWheelState() {
       const finalWinner = isLastElimination
         ? {
             name: survivorsAfter[0],
-            amount,
             time,
           }
         : null;

@@ -24,19 +24,30 @@ export function WheelCanvas({
   const pointerRef = useRef(null);
   const rotationRef = useRef(0);
   const rafIdRef = useRef(null);
-  const [canvasSize, setCanvasSize] = useState(380);
+  const isSpinningRef = useRef(false);
+  const activeSegmentsRef = useRef(segments);
+  const onTickRef = useRef(onTick);
+  const onSpinCompleteRef = useRef(onSpinComplete);
+  const [canvasSize, setCanvasSize] = useState(360);
+
+  useEffect(() => {
+    onTickRef.current = onTick;
+    onSpinCompleteRef.current = onSpinComplete;
+  }, [onTick, onSpinComplete]);
 
   useEffect(() => {
     return () => {
+      isSpinningRef.current = false;
       if (rafIdRef.current) {
         cancelAnimationFrame(rafIdRef.current);
       }
     };
   }, []);
 
-  const drawWheel = useCallback(() => {
+  const drawWheel = useCallback((segmentsToDraw) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const list = segmentsToDraw || activeSegmentsRef.current;
     const ctx = canvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
     const width = canvas.width / dpr;
@@ -47,7 +58,7 @@ export function WheelCanvas({
 
     ctx.clearRect(0, 0, width, height);
 
-    const count = segments.length;
+    const count = list.length;
     if (count === 0) {
       ctx.save();
       ctx.beginPath();
@@ -68,7 +79,7 @@ export function WheelCanvas({
     }
 
     if (count === 1) {
-      const seg = segments[0];
+      const seg = list[0];
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -91,7 +102,7 @@ export function WheelCanvas({
     const currentRotation = rotationRef.current;
 
     for (let i = 0; i < count; i++) {
-      const seg = segments[i];
+      const seg = list[i];
       const startAngle = currentRotation + i * arc;
       const endAngle = startAngle + arc;
 
@@ -123,7 +134,7 @@ export function WheelCanvas({
       ctx.restore();
     }
 
-    // Solid brass-like pins around perimeter
+    // Perimeter pins
     for (let i = 0; i < count; i++) {
       const pegAngle = currentRotation + i * arc;
       const px = cx + (radius - 7) * Math.cos(pegAngle);
@@ -139,15 +150,22 @@ export function WheelCanvas({
       ctx.stroke();
       ctx.restore();
     }
-  }, [segments]);
+  }, []);
+
+  // Only sync visual segments when NOT mid-spin so cross-tab updates never desync the animation
+  useEffect(() => {
+    if (!isSpinningRef.current) {
+      activeSegmentsRef.current = segments;
+      drawWheel(segments);
+    }
+  }, [segments, drawWheel]);
 
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
 
     const updateSize = () => {
-      const rect = wrapper.getBoundingClientRect();
-      const nextSize = Math.max(240, Math.floor(rect.width - 16));
+      const nextSize = Math.max(220, Math.floor(wrapper.clientWidth - 12));
       setCanvasSize(nextSize);
     };
 
@@ -165,8 +183,21 @@ export function WheelCanvas({
     canvas.height = canvasSize * dpr;
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawWheel();
+    drawWheel(activeSegmentsRef.current);
   }, [canvasSize, drawWheel]);
+
+  // Redraw once Google Fonts finish loading so canvas text never sticks in fallback font
+  useEffect(() => {
+    let active = true;
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (active) drawWheel(activeSegmentsRef.current);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [drawWheel]);
 
   const triggerPointerBounce = () => {
     const el = pointerRef.current;
@@ -177,12 +208,17 @@ export function WheelCanvas({
   };
 
   const handleSpin = () => {
-    if (isSpinning || !canSpin || segments.length === 0) return;
+    if (isSpinningRef.current || isSpinning || !canSpin || segments.length === 0) {
+      return;
+    }
 
     const allowed = onSpinStart();
     if (!allowed) return;
 
+    isSpinningRef.current = true;
     const frozenSegments = [...segments];
+    activeSegmentsRef.current = frozenSegments;
+
     const extraSpins = 6 + Math.floor(Math.random() * 4);
     const randomOffset = Math.random() * 2 * Math.PI;
     const startRot = rotationRef.current;
@@ -193,12 +229,14 @@ export function WheelCanvas({
     let lastTickIndex = getIndexAtPointer(startRot, frozenSegments.length);
 
     const animate = (now) => {
+      if (!isSpinningRef.current) return;
+
       const elapsed = now - startTime;
       const progress = Math.min(elapsed / duration, 1);
       const easeOut = 1 - Math.pow(1 - progress, 3);
       rotationRef.current = startRot + (targetRot - startRot) * easeOut;
 
-      drawWheel();
+      drawWheel(frozenSegments);
 
       const currentIndex = getIndexAtPointer(
         rotationRef.current,
@@ -206,7 +244,7 @@ export function WheelCanvas({
       );
       if (currentIndex !== lastTickIndex) {
         lastTickIndex = currentIndex;
-        onTick();
+        onTickRef.current();
         triggerPointerBounce();
       }
 
@@ -214,13 +252,14 @@ export function WheelCanvas({
         rafIdRef.current = requestAnimationFrame(animate);
       } else {
         rafIdRef.current = null;
+        isSpinningRef.current = false;
         rotationRef.current = rotationRef.current % (2 * Math.PI);
-        drawWheel();
+        drawWheel(frozenSegments);
         const winningIdx = getIndexAtPointer(
           rotationRef.current,
           frozenSegments.length
         );
-        onSpinComplete(frozenSegments[winningIdx]);
+        onSpinCompleteRef.current(frozenSegments[winningIdx]);
       }
     };
 

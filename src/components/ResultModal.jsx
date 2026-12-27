@@ -81,10 +81,10 @@ export function ResultModal({ result, onClose, onRevealWinner }) {
 
           <div className="my-4 px-5 py-3.5 rounded-xl bg-amber-50 border-2 border-amber-400">
             <p className="font-display text-xl sm:text-2xl font-bold text-amber-950">
-              รับเงินรางวัลใหญ่ {result.amount} บาท!
+              ผู้โชคดีรับรางวัลใหญ่พิเศษ!
             </p>
             <p className="text-xs text-amber-800 mt-1">
-              ยินดีด้วย! เพื่อนทุกคนร่วมลงขันให้คุณรวยคนเดียวในคืนนี้
+              ยินดีด้วย! คุณคือผู้ยืนหนึ่งคนสุดท้ายในคืนข้ามปีนี้
             </p>
           </div>
 
@@ -94,7 +94,7 @@ export function ResultModal({ result, onClose, onRevealWinner }) {
               onClick={onClose}
               className="w-full py-3 px-6 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-display font-bold text-base transition-colors cursor-pointer"
             >
-              รับทรัพย์และปิดหน้าต่าง
+              รับรางวัลและปิดหน้าต่าง
             </button>
           </div>
         </div>

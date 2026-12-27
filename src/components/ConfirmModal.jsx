@@ -1,9 +1,20 @@
+import { useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
 
 export function ConfirmModal({ confirmState, onConfirm, onCancel }) {
+  useEffect(() => {
+    if (!confirmState) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [confirmState, onCancel]);
+
   if (!confirmState) return null;
 
-  const { title, message, confirmLabel = 'ยืนยัน', variant = 'primary' } = confirmState;
+  const { title, message, confirmLabel = 'ยืนยัน', variant = 'primary' } =
+    confirmState;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/55">

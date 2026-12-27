@@ -44,7 +44,7 @@ export function ColorResultsPanel({
       {isListLocked ? (
         <div className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-500 flex items-center gap-1.5">
           <Lock className="w-3.5 h-3.5 shrink-0" />
-          <span>ล็อกการเพิ่ม/ลบรายชื่อ เนื่องจากเริ่มคัดออกรางวัลใหญ่แล้ว</span>
+          <span>ล็อกการเพิ่ม/ลบรายชื่อ เนื่องจากเริ่มคัดออกรางวัลใหญ่พิเศษแล้ว</span>
         </div>
       ) : (
         <form onSubmit={handleSubmitAdd} className="flex gap-2">
