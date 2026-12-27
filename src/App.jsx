@@ -70,6 +70,7 @@ export function App() {
     prizeWinner,
     hostRevCount,
     isPrizeStarted,
+    syncStatus,
     myIdentity,
     setMyIdentity,
     addParticipant,
@@ -206,17 +207,22 @@ export function App() {
   ]);
 
   const handleSpinComplete = useCallback(
-    (winningSegment) => {
+    async (winningSegment) => {
       setIsSpinning(false);
       if (!winningSegment) return;
 
       if (mode === 'color') {
-        const result = commitColorAssignment(myIdentity, winningSegment.data);
+        const result = await commitColorAssignment(
+          myIdentity,
+          winningSegment.data
+        );
         if (!result.ok) {
           showToast(
             result.reason === 'already_spun'
               ? `${myIdentity} มีผลสุ่มอยู่แล้ว`
-              : 'ไม่พบรายชื่อของคุณในระบบ',
+              : result.reason === 'network_error'
+                ? 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+                : 'ไม่พบรายชื่อของคุณในระบบ',
             'error'
           );
           return;
@@ -229,9 +235,14 @@ export function App() {
           color: result.assignedColor,
         });
       } else {
-        const result = eliminatePrizeParticipant(winningSegment.data);
+        const result = await eliminatePrizeParticipant(winningSegment.data);
         if (!result.ok) {
-          showToast('รายชื่อนี้ถูกคัดออกไปแล้ว หรือเกมจบลงแล้ว', 'info');
+          showToast(
+            result.reason === 'network_error'
+              ? 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+              : 'รายชื่อนี้ถูกคัดออกไปแล้ว หรือเกมจบลงแล้ว',
+            'info'
+          );
           return;
         }
         playEliminateSound();
@@ -308,8 +319,9 @@ export function App() {
       message: `คุณต้องการเพิ่ม "${name}" เข้ารายชื่อผู้ร่วมสนุกใช่หรือไม่?`,
       confirmLabel: 'เพิ่มรายชื่อ',
       variant: 'primary',
-      onConfirm: () => {
-        const res = addParticipant(name);
+      onConfirm: async () => {
+        setConfirmState(null);
+        const res = await addParticipant(name);
         if (res.ok) {
           onAfterAdd?.();
           showToast(`เพิ่ม "${res.name}" เข้ารายชื่อแล้ว`, 'success');
@@ -317,8 +329,9 @@ export function App() {
           showToast(`มีชื่อ "${name}" อยู่ในรายชื่อแล้ว`, 'error');
         } else if (res.reason === 'prize_started') {
           showToast('ล็อกรายชื่อแล้วเนื่องจากเริ่มคัดออกรางวัลใหญ่พิเศษ', 'error');
+        } else if (res.reason === 'network_error') {
+          showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่', 'error');
         }
-        setConfirmState(null);
       },
     });
   };
@@ -340,16 +353,18 @@ export function App() {
         : `คุณต้องการลบ "${name}" ออกจากรายชื่อใช่หรือไม่?`,
       confirmLabel: 'ลบรายชื่อ',
       variant: 'danger',
-      onConfirm: () => {
-        const res = removeParticipant(name);
+      onConfirm: async () => {
+        setConfirmState(null);
+        const res = await removeParticipant(name);
         if (res.ok) {
           showToast(`ลบ "${name}" ออกจากรายชื่อแล้ว`, 'info');
         } else if (res.reason === 'prize_started') {
           showToast('ล็อกรายชื่อแล้วเนื่องจากเริ่มคัดออกรางวัลใหญ่พิเศษ', 'error');
         } else if (res.reason === 'min_participants') {
           showToast('ต้องมีรายชื่อผู้ร่วมสนุกอย่างน้อย 2 คน', 'error');
+        } else if (res.reason === 'network_error') {
+          showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่', 'error');
         }
-        setConfirmState(null);
       },
     });
   };
@@ -634,13 +649,40 @@ export function App() {
           </aside>
         </main>
 
-        {/* Event Venue & Host Footer */}
+        {/* Event Venue, Live Sync Badge & Host Footer */}
         <footer className="mt-auto pt-3 border-t border-[#E6E1D6] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-600">
-          <div className="inline-flex items-center gap-1.5">
-            <MapPin className="w-3.5 h-3.5 text-red-600 shrink-0" />
-            <span>
-              <strong className="text-zinc-900">สถานที่จัดงาน:</strong>{' '}
-              {EVENT_INFO.venue}
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+            <div className="inline-flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-red-600 shrink-0" />
+              <span>
+                <strong className="text-zinc-900">สถานที่จัดงาน:</strong>{' '}
+                {EVENT_INFO.venue}
+              </span>
+            </div>
+
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
+                syncStatus === 'cloud'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : syncStatus === 'connecting'
+                    ? 'bg-zinc-100 border-zinc-200 text-zinc-600'
+                    : 'bg-amber-50 border-amber-200 text-amber-800'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  syncStatus === 'cloud'
+                    ? 'bg-emerald-600'
+                    : syncStatus === 'connecting'
+                      ? 'bg-zinc-400'
+                      : 'bg-amber-500'
+                }`}
+              />
+              {syncStatus === 'cloud'
+                ? 'ซิงค์ออนไลน์ทุกคน'
+                : syncStatus === 'connecting'
+                  ? 'กำลังซิงค์...'
+                  : 'โหมดเครื่องนี้'}
             </span>
           </div>
 
