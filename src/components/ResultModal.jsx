@@ -42,7 +42,7 @@ export function ResultModal({ result, onClose }) {
         ) : (
           <div className="my-4">
             <div className="px-5 py-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-display text-xl font-bold">
-              รับเงินรางวัลใหญ่ 450 บาท!
+              รับเงินรางวัลใหญ่ {result.amount} บาท!
             </div>
           </div>
         )}

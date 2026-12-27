@@ -1,10 +1,14 @@
 import { Trophy } from 'lucide-react';
+import { PRIZE_PER_PERSON } from '../constants/gameData';
 
 export function PrizeHistoryPanel({
+  participantCount,
   prizeHistory,
   removeWinnerOnNext,
   onToggleRemoveWinner,
 }) {
+  const totalPrize = participantCount * PRIZE_PER_PERSON;
+
   return (
     <div className="bg-white rounded-2xl border border-[#E6E1D6] p-5 sm:p-6 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
@@ -14,7 +18,7 @@ export function PrizeHistoryPanel({
             <span>ประวัติผู้โชคดีรางวัลใหญ่</span>
           </h2>
           <p className="text-xs text-zinc-500 mt-0.5">
-            กองกลาง 50 บาท × 9 คน = 450 บาท
+            กองกลาง {PRIZE_PER_PERSON} บาท × {participantCount} คน = {totalPrize} บาท
           </p>
         </div>
         <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold shrink-0">
@@ -47,7 +51,7 @@ export function PrizeHistoryPanel({
           <div className="text-center py-8 px-4 rounded-xl bg-[#FAF8F5] border border-dashed border-zinc-300 text-zinc-500 text-sm">
             ยังไม่มีประวัติการสุ่มรางวัลใหญ่
             <br />
-            กดปุ่มหมุนวงล้อเพื่อลุ้นรับ 450 บาท
+            กดปุ่มหมุนวงล้อเพื่อลุ้นรับ {totalPrize} บาท
           </div>
         ) : (
           prizeHistory.map((item) => (
@@ -69,7 +73,7 @@ export function PrizeHistoryPanel({
                 </div>
               </div>
               <span className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-xs font-semibold">
-                450฿
+                {item.amount ?? totalPrize}฿
               </span>
             </div>
           ))

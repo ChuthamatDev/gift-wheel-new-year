@@ -1,4 +1,4 @@
-import { Check, Copy, Lock, Plus, Trash2 } from 'lucide-react';
+import { Lock, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 export function ColorResultsPanel({
@@ -10,7 +10,6 @@ export function ColorResultsPanel({
   onRequestDelete,
   onToast,
 }) {
-  const [copied, setCopied] = useState(false);
   const [newName, setNewName] = useState('');
   const assignedCount = Object.keys(assignments).length;
 
@@ -27,37 +26,6 @@ export function ColorResultsPanel({
       return;
     }
     onRequestAdd(trimmed, () => setNewName(''));
-  };
-
-  const handleCopy = async () => {
-    const tsvText = participants
-      .map((name) => {
-        const colorName = assignments[name]
-          ? assignments[name].name
-          : 'ยังไม่ได้สุ่ม';
-        return `${name}\t${colorName}`;
-      })
-      .join('\n');
-
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(tsvText);
-      } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = tsvText;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-      }
-      setCopied(true);
-      onToast('คัดลอกผลแล้ว! นำไปวาง (Ctrl+V) ใน Google Sheet ได้เลย', 'success');
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      onToast('ไม่สามารถคัดลอกได้ กรุณาลองใหม่อีกครั้ง', 'error');
-    }
   };
 
   return (
@@ -92,7 +60,7 @@ export function ColorResultsPanel({
         </button>
       </form>
 
-      <div className="flex flex-col gap-2 max-h-[380px] overflow-y-auto pr-1">
+      <div className="flex flex-col gap-2 max-h-[420px] overflow-y-auto pr-1">
         {participants.map((name, idx) => {
           const assigned = assignments[name];
           const isMe = myIdentity === name;
@@ -159,26 +127,6 @@ export function ColorResultsPanel({
             </div>
           );
         })}
-      </div>
-
-      <div className="pt-3 border-t border-zinc-200">
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="w-full py-2.5 px-4 rounded-xl bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-zinc-900 font-medium text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
-        >
-          {copied ? (
-            <>
-              <Check className="w-4 h-4 text-emerald-700" />
-              <span>คัดลอกลงคลิปบอร์ดแล้ว</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-4 h-4 text-zinc-600" />
-              <span>คัดลอกผลลง Google Sheet</span>
-            </>
-          )}
-        </button>
       </div>
     </div>
   );

@@ -8,7 +8,9 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
-  getColorPaletteForCount,
+  ALL_COLORS,
+  getAvailableColors,
+  PRIZE_PER_PERSON,
   PRIZE_SLICE_COLORS,
 } from './constants/gameData';
 import { useSound } from './hooks/useSound';
@@ -56,22 +58,17 @@ export function App() {
     }, 3200);
   }, []);
 
-  const colorPalette = useMemo(
-    () => getColorPaletteForCount(participants.length),
-    [participants.length]
-  );
+  const totalPrizeAmount = participants.length * PRIZE_PER_PERSON;
 
   const segments = useMemo(() => {
     if (mode === 'color') {
-      const usedIds = new Set(Object.values(assignments).map((c) => c.id));
-      return colorPalette
-        .filter((c) => !usedIds.has(c.id))
-        .map((c) => ({
-          label: c.name,
-          hex: c.hex,
-          text: c.text,
-          data: c,
-        }));
+      const available = getAvailableColors(assignments);
+      return available.map((c) => ({
+        label: c.name,
+        hex: c.hex,
+        text: c.text,
+        data: c,
+      }));
     }
 
     let pool = [...participants];
@@ -90,7 +87,7 @@ export function App() {
         data: name,
       };
     });
-  }, [mode, assignments, colorPalette, participants, removeWinnerOnNext, prizeHistory]);
+  }, [mode, assignments, participants, removeWinnerOnNext, prizeHistory]);
 
   const myAssignedColor = myIdentity ? assignments[myIdentity] : null;
   const canSpin = useMemo(() => {
@@ -106,12 +103,11 @@ export function App() {
     if (mode === 'color') {
       if (!myIdentity) return 'กรุณาเลือกชื่อของคุณก่อน';
       if (myAssignedColor) return `${myIdentity} หมุนรับ${myAssignedColor.name}แล้ว`;
-      if (segments.length === 0) return `สุ่มครบทั้ง ${participants.length} คนแล้ว`;
       return `หมุนสุ่มสีให้ "${myIdentity}"`;
     }
     if (segments.length === 0) return 'สุ่มครบทุกคนแล้ว';
-    return 'หมุนสุ่มรางวัลใหญ่ 450฿';
-  }, [isSpinning, mode, myIdentity, myAssignedColor, segments.length, participants.length]);
+    return `หมุนสุ่มรางวัลใหญ่ ${totalPrizeAmount}฿`;
+  }, [isSpinning, mode, myIdentity, myAssignedColor, segments.length, totalPrizeAmount]);
 
   const handleSpinStart = useCallback(() => {
     if (mode === 'color') {
@@ -120,7 +116,7 @@ export function App() {
         return false;
       }
       if (!canPersonSpinColor(myIdentity)) {
-        showToast(`${myIdentity} หมุนรับสีไปแล้ว ไม่สามารถหมุนซ้ำได้`, 'error');
+        showToast(`${myIdentity} หมุนรับสีไปแล้ว หรือไม่พบรายชื่อในระบบ`, 'error');
         return false;
       }
     }
@@ -140,7 +136,7 @@ export function App() {
           showToast(
             result.reason === 'already_spun'
               ? `${myIdentity} มีผลสุ่มอยู่แล้ว`
-              : 'ไม่มีสีเหลือในวงล้อแล้ว',
+              : 'ไม่พบรายชื่อของคุณในระบบ',
             'error'
           );
           return;
@@ -160,6 +156,7 @@ export function App() {
           type: 'prize',
           person: entry.name,
           round: entry.round,
+          amount: entry.amount,
         });
       }
     },
@@ -217,7 +214,7 @@ export function App() {
     });
   };
 
-  const assignedCount = Object.keys(assignments).length;
+  const tickerText = `งบของขวัญ 150 บาท/ท่าน • กองกลางรางวัลใหญ่ ${PRIZE_PER_PERSON} บาท/ท่าน (รวม ${totalPrizeAmount} บาท) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ)`;
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-zinc-900">
@@ -287,7 +284,7 @@ export function App() {
                 }`}
               >
                 <Palette className="w-4 h-4" />
-                <span>สุ่มสี ({participants.length} คน)</span>
+                <span>สุ่มสี ({ALL_COLORS.length} สี)</span>
               </button>
               <button
                 type="button"
@@ -300,7 +297,7 @@ export function App() {
                 }`}
               >
                 <Trophy className="w-4 h-4" />
-                <span>รางวัลใหญ่ (450฿)</span>
+                <span>รางวัลใหญ่ ({totalPrizeAmount}฿)</span>
               </button>
             </div>
 
@@ -331,11 +328,9 @@ export function App() {
           </div>
           <div className="flex-1 overflow-hidden py-2.5">
             <div className="animate-marquee text-xs sm:text-sm font-medium text-white whitespace-nowrap">
-              <span className="px-6">
-                งบของขวัญ 150 บาท/ท่าน • กองกลางรางวัลใหญ่ 50 บาท/ท่าน (รวม 450 บาท) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ)
-              </span>
+              <span className="px-6">{tickerText}</span>
               <span className="px-6" aria-hidden="true">
-                งบของขวัญ 150 บาท/ท่าน • กองกลางรางวัลใหญ่ 50 บาท/ท่าน (รวม 450 บาท) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ)
+                {tickerText}
               </span>
             </div>
           </div>
@@ -369,8 +364,7 @@ export function App() {
                     )}
                   </div>
                   <p className="text-xs text-zinc-500 mt-1.5">
-                    เหลือสีในวงล้อ {Math.max(0, colorPalette.length - assignedCount)} จาก{' '}
-                    {colorPalette.length} สี
+                    เหลือสีในวงล้อ {segments.length} จาก {ALL_COLORS.length} สี
                   </p>
                 </>
               ) : (
@@ -381,7 +375,7 @@ export function App() {
                   <div className="mt-1.5 inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-amber-50 border border-amber-200">
                     <Trophy className="w-5 h-5 text-amber-700" />
                     <span className="font-display text-xl font-bold text-zinc-900">
-                      รางวัลใหญ่ 450 บาท
+                      รางวัลใหญ่ {totalPrizeAmount} บาท
                     </span>
                   </div>
                   <p className="text-xs text-zinc-500 mt-1.5">
@@ -392,8 +386,8 @@ export function App() {
             </div>
 
             <WheelCanvas
+              key={mode}
               segments={segments}
-              mode={mode}
               canSpin={canSpin}
               isSpinning={isSpinning}
               onSpinStart={handleSpinStart}
@@ -417,6 +411,7 @@ export function App() {
               />
             ) : (
               <PrizeHistoryPanel
+                participantCount={participants.length}
                 prizeHistory={prizeHistory}
                 removeWinnerOnNext={removeWinnerOnNext}
                 onToggleRemoveWinner={toggleRemoveWinner}

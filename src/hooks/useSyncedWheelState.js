@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CHANNEL_NAME,
   DEFAULT_PARTICIPANTS,
-  getColorPaletteForCount,
+  getAvailableColors,
+  PRIZE_PER_PERSON,
   SESSION_IDENTITY_KEY,
   STORAGE_KEY,
 } from '../constants/gameData';
@@ -10,7 +11,7 @@ import {
 const DEFAULT_SHARED_STATE = {
   participants: DEFAULT_PARTICIPANTS,
   assignments: {}, // { [personName]: colorObj }
-  prizeHistory: [], // [{ round, name, time }]
+  prizeHistory: [], // [{ round, name, time, amount }]
   removeWinnerOnNext: false,
 };
 
@@ -83,7 +84,6 @@ export function useSyncedWheelState() {
     [broadcastSync]
   );
 
-  // Sync across tabs via storage event + BroadcastChannel
   useEffect(() => {
     if (typeof BroadcastChannel !== 'undefined') {
       channelRef.current = new BroadcastChannel(CHANNEL_NAME);
@@ -110,7 +110,6 @@ export function useSyncedWheelState() {
     };
   }, []);
 
-  // Clear tab identity if that person was deleted in another tab
   useEffect(() => {
     if (myIdentity && !sharedState.participants.includes(myIdentity)) {
       try {
@@ -190,10 +189,13 @@ export function useSyncedWheelState() {
     [persistSharedState, myIdentity]
   );
 
-  // Re-reads latest localStorage to prevent double-spins or duplicate colors across tabs
   const commitColorAssignment = useCallback(
     (person, preferredColor) => {
       const latest = readSharedState();
+      if (!latest.participants.includes(person)) {
+        setSharedState(latest);
+        return { ok: false, reason: 'removed_participant' };
+      }
       if (latest.assignments[person]) {
         setSharedState(latest);
         return {
@@ -203,18 +205,13 @@ export function useSyncedWheelState() {
         };
       }
 
-      const palette = getColorPaletteForCount(latest.participants.length);
-      const usedIds = new Set(
-        Object.values(latest.assignments).map((c) => c.id)
+      const available = getAvailableColors(latest.assignments);
+      const isPreferredAvailable = available.some(
+        (c) => c.id === preferredColor.id
       );
-      let finalColor = preferredColor;
-      if (usedIds.has(preferredColor.id)) {
-        const remaining = palette.filter((c) => !usedIds.has(c.id));
-        if (remaining.length === 0) {
-          return { ok: false, reason: 'no_colors_left' };
-        }
-        finalColor = remaining[Math.floor(Math.random() * remaining.length)];
-      }
+      const finalColor = isPreferredAvailable
+        ? preferredColor
+        : available[Math.floor(Math.random() * available.length)];
 
       const nextState = {
         ...latest,
@@ -233,11 +230,12 @@ export function useSyncedWheelState() {
     (winnerName) => {
       const latest = readSharedState();
       const round = latest.prizeHistory.length + 1;
+      const amount = latest.participants.length * PRIZE_PER_PERSON;
       const time = new Date().toLocaleTimeString('th-TH', {
         hour: '2-digit',
         minute: '2-digit',
       });
-      const entry = { round, name: winnerName, time };
+      const entry = { round, name: winnerName, time, amount };
       const nextState = {
         ...latest,
         prizeHistory: [entry, ...latest.prizeHistory],
@@ -260,7 +258,7 @@ export function useSyncedWheelState() {
   const canPersonSpinColor = useCallback((person) => {
     if (!person) return false;
     const latest = readSharedState();
-    return !latest.assignments[person];
+    return latest.participants.includes(person) && !latest.assignments[person];
   }, []);
 
   return {

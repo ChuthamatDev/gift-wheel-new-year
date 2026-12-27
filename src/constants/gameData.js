@@ -10,42 +10,54 @@ export const DEFAULT_PARTICIPANTS = [
   'โบ้',
 ];
 
+export const PRIZE_PER_PERSON = 50;
+
 export const ALL_COLORS = [
   { id: 'red', name: 'สีแดง', hex: '#DC2626', text: '#FFFFFF' },
-  { id: 'orange', name: 'สีส้ม', hex: '#EA580C', text: '#FFFFFF' },
+  { id: 'blue_primary', name: 'สีน้ำเงิน', hex: '#1D4ED8', text: '#FFFFFF' },
   { id: 'yellow', name: 'สีเหลือง', hex: '#EAB308', text: '#18181B' },
   { id: 'green', name: 'สีเขียว', hex: '#16A34A', text: '#FFFFFF' },
-  { id: 'blue', name: 'สีฟ้า', hex: '#0284C7', text: '#FFFFFF' },
+  { id: 'orange', name: 'สีส้ม', hex: '#EA580C', text: '#FFFFFF' },
   { id: 'purple', name: 'สีม่วง', hex: '#9333EA', text: '#FFFFFF' },
   { id: 'pink', name: 'สีชมพู', hex: '#DB2777', text: '#FFFFFF' },
+  { id: 'sky', name: 'สีฟ้า', hex: '#0284C7', text: '#FFFFFF' },
   { id: 'white', name: 'สีขาว', hex: '#FFFFFF', text: '#18181B' },
   { id: 'black', name: 'สีดำ', hex: '#18181B', text: '#FFFFFF' },
-];
-
-export const EXTRA_COLORS = [
-  { id: 'teal', name: 'สีเขียวมิ้นท์', hex: '#0D9488', text: '#FFFFFF' },
-  { id: 'navy', name: 'สีกรมท่า', hex: '#1E3A8A', text: '#FFFFFF' },
   { id: 'brown', name: 'สีน้ำตาล', hex: '#92400E', text: '#FFFFFF' },
   { id: 'gray', name: 'สีเทา', hex: '#64748B', text: '#FFFFFF' },
-  { id: 'indigo', name: 'สีคราม', hex: '#4F46E5', text: '#FFFFFF' },
-  { id: 'lime', name: 'สีเขียวอ่อน', hex: '#65A30D', text: '#FFFFFF' },
 ];
 
-export function getColorPaletteForCount(count) {
-  if (count <= ALL_COLORS.length) return ALL_COLORS;
-  return [...ALL_COLORS, ...EXTRA_COLORS].slice(0, count);
+/**
+ * Returns colors with the lowest usage count so 1-12 people get unique colors,
+ * and 13+ people cycle fairly without running out of colors.
+ */
+export function getAvailableColors(assignments) {
+  const usage = {};
+  for (const c of ALL_COLORS) {
+    usage[c.id] = 0;
+  }
+  for (const assigned of Object.values(assignments)) {
+    if (assigned && usage[assigned.id] !== undefined) {
+      usage[assigned.id] += 1;
+    }
+  }
+  const minUsage = Math.min(...Object.values(usage));
+  return ALL_COLORS.filter((c) => usage[c.id] === minUsage);
 }
 
 export const PRIZE_SLICE_COLORS = [
   { hex: '#DC2626', text: '#FFFFFF' },
-  { hex: '#EA580C', text: '#FFFFFF' },
+  { hex: '#1D4ED8', text: '#FFFFFF' },
   { hex: '#CA8A04', text: '#FFFFFF' },
   { hex: '#16A34A', text: '#FFFFFF' },
-  { hex: '#0284C7', text: '#FFFFFF' },
-  { hex: '#4F46E5', text: '#FFFFFF' },
+  { hex: '#EA580C', text: '#FFFFFF' },
   { hex: '#9333EA', text: '#FFFFFF' },
   { hex: '#DB2777', text: '#FFFFFF' },
+  { hex: '#0284C7', text: '#FFFFFF' },
   { hex: '#0D9488', text: '#FFFFFF' },
+  { hex: '#4F46E5', text: '#FFFFFF' },
+  { hex: '#92400E', text: '#FFFFFF' },
+  { hex: '#475569', text: '#FFFFFF' },
 ];
 
 export const STORAGE_KEY = 'ny_gift_wheel_shared_v2';

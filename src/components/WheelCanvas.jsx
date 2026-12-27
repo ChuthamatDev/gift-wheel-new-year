@@ -12,10 +12,8 @@ function getIndexAtPointer(rotation, count) {
 
 export function WheelCanvas({
   segments,
-  mode,
   canSpin,
   isSpinning,
-  spinDisabledReason,
   onSpinStart,
   onTick,
   onSpinComplete,
@@ -25,14 +23,16 @@ export function WheelCanvas({
   const canvasRef = useRef(null);
   const pointerRef = useRef(null);
   const rotationRef = useRef(0);
+  const rafIdRef = useRef(null);
   const [canvasSize, setCanvasSize] = useState(380);
 
-  // Reset wheel rotation smoothly when switching mode
   useEffect(() => {
-    if (!isSpinning) {
-      rotationRef.current = 0;
-    }
-  }, [mode, isSpinning]);
+    return () => {
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
+      }
+    };
+  }, []);
 
   const drawWheel = useCallback(() => {
     const canvas = canvasRef.current;
@@ -62,9 +62,7 @@ export function WheelCanvas({
       ctx.font = `600 ${Math.max(14, radius * 0.095)}px Kanit, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const msg =
-        mode === 'color' ? 'สุ่มครบทั้ง 9 คนแล้ว' : 'สุ่มครบทุกคนแล้ว';
-      ctx.fillText(msg, cx, cy - 36);
+      ctx.fillText('ไม่มีรายการในวงล้อ', cx, cy - 36);
       ctx.restore();
       return;
     }
@@ -97,11 +95,11 @@ export function WheelCanvas({
       ctx.fillStyle = seg.text;
 
       const fontSize = Math.max(
-        13,
-        Math.min(22, radius * (count <= 4 ? 0.13 : 0.11))
+        11,
+        Math.min(20, radius * (count >= 10 ? 0.088 : count <= 4 ? 0.13 : 0.105))
       );
       ctx.font = `700 ${fontSize}px Kanit, sans-serif`;
-      ctx.fillText(seg.label, radius - 22, 0);
+      ctx.fillText(seg.label, radius - 18, 0, Math.max(48, radius - 66));
       ctx.restore();
     }
 
@@ -121,7 +119,7 @@ export function WheelCanvas({
       ctx.stroke();
       ctx.restore();
     }
-  }, [segments, mode]);
+  }, [segments]);
 
   useEffect(() => {
     const wrapper = wrapperRef.current;
@@ -193,8 +191,9 @@ export function WheelCanvas({
       }
 
       if (progress < 1) {
-        requestAnimationFrame(animate);
+        rafIdRef.current = requestAnimationFrame(animate);
       } else {
+        rafIdRef.current = null;
         rotationRef.current = rotationRef.current % (2 * Math.PI);
         drawWheel();
         const winningIdx = getIndexAtPointer(
@@ -205,7 +204,7 @@ export function WheelCanvas({
       }
     };
 
-    requestAnimationFrame(animate);
+    rafIdRef.current = requestAnimationFrame(animate);
   };
 
   return (
