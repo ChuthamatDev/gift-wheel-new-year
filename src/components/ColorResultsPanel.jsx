@@ -6,6 +6,7 @@ export function ColorResultsPanel({
   assignments,
   myIdentity,
   isSpinning,
+  isListLocked,
   onRequestAdd,
   onRequestDelete,
   onToast,
@@ -15,7 +16,7 @@ export function ColorResultsPanel({
 
   const handleSubmitAdd = (e) => {
     e.preventDefault();
-    if (isSpinning) return;
+    if (isSpinning || isListLocked) return;
     const trimmed = newName.trim();
     if (!trimmed) {
       onToast('กรุณากรอกชื่อผู้ร่วมสนุกก่อนเพิ่ม', 'error');
@@ -40,25 +41,32 @@ export function ColorResultsPanel({
       </div>
 
       {/* Add Participant Form */}
-      <form onSubmit={handleSubmitAdd} className="flex gap-2">
-        <input
-          type="text"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          disabled={isSpinning}
-          placeholder="เพิ่มรายชื่อใหม่..."
-          maxLength={24}
-          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] focus:border-zinc-900 focus:bg-white focus:outline-none text-sm text-zinc-900 placeholder:text-zinc-400"
-        />
-        <button
-          type="submit"
-          disabled={isSpinning}
-          className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-sm font-medium flex items-center gap-1 transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed"
-        >
-          <Plus className="w-4 h-4" />
-          <span>เพิ่ม</span>
-        </button>
-      </form>
+      {isListLocked ? (
+        <div className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-500 flex items-center gap-1.5">
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+          <span>ล็อกการเพิ่ม/ลบรายชื่อ เนื่องจากเริ่มคัดออกรางวัลใหญ่แล้ว</span>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmitAdd} className="flex gap-2">
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            disabled={isSpinning}
+            placeholder="เพิ่มรายชื่อใหม่..."
+            maxLength={24}
+            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] focus:border-zinc-900 focus:bg-white focus:outline-none text-sm text-zinc-900 placeholder:text-zinc-400"
+          />
+          <button
+            type="submit"
+            disabled={isSpinning}
+            className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-sm font-medium flex items-center gap-1 transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Plus className="w-4 h-4" />
+            <span>เพิ่ม</span>
+          </button>
+        </form>
+      )}
 
       {/* 2 columns on mobile/tablet, compact 1 column on desktop without inner scroll clipping */}
       <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5 sm:gap-2">
@@ -115,15 +123,17 @@ export function ColorResultsPanel({
                   </span>
                 )}
 
-                <button
-                  type="button"
-                  disabled={isSpinning}
-                  onClick={() => onRequestDelete(name)}
-                  title={`ลบ ${name}`}
-                  className="p-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </button>
+                {!isListLocked && (
+                  <button
+                    type="button"
+                    disabled={isSpinning}
+                    onClick={() => onRequestDelete(name)}
+                    title={`ลบ ${name}`}
+                    className="p-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  </button>
+                )}
               </div>
             </div>
           );

@@ -95,6 +95,59 @@ export function useSound() {
     }
   }, [soundEnabled, initAudio]);
 
+  // Comedic "wah-wah-wah-waaaah" sad trombone for eliminated participants
+  const playEliminateSound = useCallback(() => {
+    if (!soundEnabled) return;
+    try {
+      initAudio();
+      const ctx = audioCtxRef.current;
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const notes = [
+        { freq: 311.13, start: 0, dur: 0.22, slideTo: null }, // Eb4
+        { freq: 293.66, start: 0.24, dur: 0.22, slideTo: null }, // D4
+        { freq: 277.18, start: 0.48, dur: 0.22, slideTo: null }, // Db4
+        { freq: 261.63, start: 0.72, dur: 0.65, slideTo: 233.08 }, // C4 -> Bb3
+      ];
+
+      notes.forEach((n) => {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(n.freq, now + n.start);
+        if (n.slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(
+            n.slideTo,
+            now + n.start + n.dur
+          );
+        }
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1100, now + n.start);
+        filter.frequency.exponentialRampToValueAtTime(
+          520,
+          now + n.start + n.dur
+        );
+
+        gain.gain.setValueAtTime(0.001, now + n.start);
+        gain.gain.linearRampToValueAtTime(0.16, now + n.start + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(now + n.start);
+        osc.stop(now + n.start + n.dur + 0.03);
+      });
+    } catch {
+      // Ignore
+    }
+  }, [soundEnabled, initAudio]);
+
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev;
@@ -113,5 +166,6 @@ export function useSound() {
     initAudio,
     playTickSound,
     playWinSound,
+    playEliminateSound,
   };
 }

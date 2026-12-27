@@ -7,12 +7,13 @@ import {
   SESSION_IDENTITY_KEY,
   STORAGE_KEY,
 } from '../constants/gameData';
+import { pickEliminationRoast } from '../constants/roastMessages';
 
 const DEFAULT_SHARED_STATE = {
   participants: DEFAULT_PARTICIPANTS,
   assignments: {}, // { [personName]: colorObj }
-  prizeHistory: [], // [{ round, name, time, amount }]
-  removeWinnerOnNext: false,
+  prizeEliminated: [], // [{ round, name, time, roastBadge, roastTitle, roastBody }]
+  prizeWinner: null, // { name, amount, time } | null
 };
 
 function readSharedState() {
@@ -29,10 +30,13 @@ function readSharedState() {
         parsed.assignments && typeof parsed.assignments === 'object'
           ? parsed.assignments
           : {},
-      prizeHistory: Array.isArray(parsed.prizeHistory)
-        ? parsed.prizeHistory
+      prizeEliminated: Array.isArray(parsed.prizeEliminated)
+        ? parsed.prizeEliminated
         : [],
-      removeWinnerOnNext: Boolean(parsed.removeWinnerOnNext),
+      prizeWinner:
+        parsed.prizeWinner && typeof parsed.prizeWinner === 'object'
+          ? parsed.prizeWinner
+          : null,
     };
   } catch {
     return DEFAULT_SHARED_STATE;
@@ -148,6 +152,10 @@ export function useSyncedWheelState() {
       if (!name) return { ok: false, reason: 'empty' };
 
       const latest = readSharedState();
+      if (latest.prizeEliminated.length > 0 || latest.prizeWinner) {
+        setSharedState(latest);
+        return { ok: false, reason: 'prize_started' };
+      }
       if (latest.participants.includes(name)) {
         return { ok: false, reason: 'duplicate' };
       }
@@ -165,6 +173,11 @@ export function useSyncedWheelState() {
   const removeParticipant = useCallback(
     (name) => {
       const latest = readSharedState();
+      if (latest.prizeEliminated.length > 0 || latest.prizeWinner) {
+        setSharedState(latest);
+        return { ok: false, reason: 'prize_started' };
+      }
+
       const nextParticipants = latest.participants.filter((p) => p !== name);
       const nextAssignments = { ...latest.assignments };
       delete nextAssignments[name];
@@ -226,34 +239,83 @@ export function useSyncedWheelState() {
     [persistSharedState]
   );
 
-  const addPrizeWinner = useCallback(
-    (winnerName) => {
+  // Eliminate 1 participant per spin; when 1 survivor remains, crown them as Grand Prize Winner
+  const eliminatePrizeParticipant = useCallback(
+    (eliminatedName) => {
       const latest = readSharedState();
-      const round = latest.prizeHistory.length + 1;
+      if (latest.prizeWinner) {
+        setSharedState(latest);
+        return { ok: false, reason: 'already_finished' };
+      }
+
+      const eliminatedNames = new Set(latest.prizeEliminated.map((e) => e.name));
+      const survivorsBefore = latest.participants.filter(
+        (p) => !eliminatedNames.has(p)
+      );
+
+      if (survivorsBefore.length <= 1) {
+        setSharedState(latest);
+        return { ok: false, reason: 'already_finished' };
+      }
+
+      if (!survivorsBefore.includes(eliminatedName)) {
+        setSharedState(latest);
+        return { ok: false, reason: 'already_eliminated' };
+      }
+
+      const round = latest.prizeEliminated.length + 1;
       const amount = latest.participants.length * PRIZE_PER_PERSON;
+      const survivorsAfter = survivorsBefore.filter(
+        (p) => p !== eliminatedName
+      );
+      const isLastElimination = survivorsAfter.length === 1;
+      const usedTitles = latest.prizeEliminated.map((e) => e.roastTitle);
+
+      const roast = pickEliminationRoast({
+        round,
+        isLastElimination,
+        usedTitles,
+        amount,
+      });
+
       const time = new Date().toLocaleTimeString('th-TH', {
         hour: '2-digit',
         minute: '2-digit',
       });
-      const entry = { round, name: winnerName, time, amount };
+
+      const entry = {
+        round,
+        name: eliminatedName,
+        time,
+        roastBadge: roast.badge,
+        roastTitle: roast.title,
+        roastBody: roast.body,
+      };
+
+      const finalWinner = isLastElimination
+        ? {
+            name: survivorsAfter[0],
+            amount,
+            time,
+          }
+        : null;
+
       const nextState = {
         ...latest,
-        prizeHistory: [entry, ...latest.prizeHistory],
+        prizeEliminated: [entry, ...latest.prizeEliminated],
+        prizeWinner: finalWinner,
       };
       persistSharedState(nextState);
-      return entry;
+
+      return {
+        ok: true,
+        entry,
+        finalWinner,
+        survivorsLeft: survivorsAfter.length,
+      };
     },
     [persistSharedState]
   );
-
-  const toggleRemoveWinner = useCallback(() => {
-    const latest = readSharedState();
-    const nextState = {
-      ...latest,
-      removeWinnerOnNext: !latest.removeWinnerOnNext,
-    };
-    persistSharedState(nextState);
-  }, [persistSharedState]);
 
   const canPersonSpinColor = useCallback((person) => {
     if (!person) return false;
@@ -261,18 +323,30 @@ export function useSyncedWheelState() {
     return latest.participants.includes(person) && !latest.assignments[person];
   }, []);
 
+  const canSpinPrize = useCallback(() => {
+    const latest = readSharedState();
+    if (latest.prizeWinner) return false;
+    const eliminatedNames = new Set(latest.prizeEliminated.map((e) => e.name));
+    const survivors = latest.participants.filter((p) => !eliminatedNames.has(p));
+    return survivors.length >= 2;
+  }, []);
+
+  const isPrizeStarted =
+    sharedState.prizeEliminated.length > 0 || Boolean(sharedState.prizeWinner);
+
   return {
     participants: sharedState.participants,
     assignments: sharedState.assignments,
-    prizeHistory: sharedState.prizeHistory,
-    removeWinnerOnNext: sharedState.removeWinnerOnNext,
+    prizeEliminated: sharedState.prizeEliminated,
+    prizeWinner: sharedState.prizeWinner,
+    isPrizeStarted,
     myIdentity,
     setMyIdentity,
     addParticipant,
     removeParticipant,
     commitColorAssignment,
-    addPrizeWinner,
-    toggleRemoveWinner,
+    eliminatePrizeParticipant,
     canPersonSpinColor,
+    canSpinPrize,
   };
 }

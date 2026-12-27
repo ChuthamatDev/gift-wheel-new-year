@@ -1,6 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  Clock,
+  Crown,
   Info,
+  Lock,
   Palette,
   Trophy,
   User,
@@ -13,8 +16,10 @@ import {
   PRIZE_PER_PERSON,
   PRIZE_SLICE_COLORS,
 } from './constants/gameData';
+import { PRIZE_UNLOCK_LABEL } from './constants/roastMessages';
 import { useSound } from './hooks/useSound';
 import { useSyncedWheelState } from './hooks/useSyncedWheelState';
+import { usePrizeUnlockTimer } from './hooks/usePrizeUnlockTimer';
 import { ConfettiOverlay } from './components/ConfettiOverlay';
 import { WheelCanvas } from './components/WheelCanvas';
 import { ColorResultsPanel } from './components/ColorResultsPanel';
@@ -22,6 +27,10 @@ import { PrizeHistoryPanel } from './components/PrizeHistoryPanel';
 import { IdentityModal } from './components/IdentityModal';
 import { ResultModal } from './components/ResultModal';
 import { ConfirmModal } from './components/ConfirmModal';
+
+function pad2(num) {
+  return String(num).padStart(2, '0');
+}
 
 export function App() {
   const [mode, setMode] = useState('color'); // 'color' | 'prize'
@@ -32,23 +41,33 @@ export function App() {
   const [toasts, setToasts] = useState([]);
 
   const confettiRef = useRef(null);
-  const { soundEnabled, toggleSound, initAudio, playTickSound, playWinSound } =
-    useSound();
+  const {
+    soundEnabled,
+    toggleSound,
+    initAudio,
+    playTickSound,
+    playWinSound,
+    playEliminateSound,
+  } = useSound();
 
   const {
     participants,
     assignments,
-    prizeHistory,
-    removeWinnerOnNext,
+    prizeEliminated,
+    prizeWinner,
+    isPrizeStarted,
     myIdentity,
     setMyIdentity,
     addParticipant,
     removeParticipant,
     commitColorAssignment,
-    addPrizeWinner,
-    toggleRemoveWinner,
+    eliminatePrizeParticipant,
     canPersonSpinColor,
+    canSpinPrize,
   } = useSyncedWheelState();
+
+  const { isUnlocked, isTimeReached, isTestUnlocked, remaining } =
+    usePrizeUnlockTimer();
 
   const showToast = useCallback((message, type = 'info') => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -71,12 +90,9 @@ export function App() {
       }));
     }
 
-    let pool = [...participants];
-    if (removeWinnerOnNext) {
-      const wonNames = new Set(prizeHistory.map((h) => h.name));
-      pool = pool.filter((name) => !wonNames.has(name));
-    }
-    return pool.map((name) => {
+    const eliminatedNames = new Set(prizeEliminated.map((e) => e.name));
+    const survivors = participants.filter((name) => !eliminatedNames.has(name));
+    return survivors.map((name) => {
       const origIdx = participants.indexOf(name);
       const colorStyle =
         PRIZE_SLICE_COLORS[origIdx % PRIZE_SLICE_COLORS.length];
@@ -87,27 +103,61 @@ export function App() {
         data: name,
       };
     });
-  }, [mode, assignments, participants, removeWinnerOnNext, prizeHistory]);
+  }, [mode, assignments, participants, prizeEliminated]);
 
   const myAssignedColor = myIdentity ? assignments[myIdentity] : null;
   const canSpin = useMemo(() => {
-    if (isSpinning || segments.length === 0) return false;
+    if (isSpinning) return false;
     if (mode === 'color') {
-      return Boolean(myIdentity) && !myAssignedColor;
+      return segments.length > 0 && Boolean(myIdentity) && !myAssignedColor;
     }
-    return true;
-  }, [isSpinning, segments.length, mode, myIdentity, myAssignedColor]);
+    return isUnlocked && !prizeWinner && segments.length >= 2;
+  }, [
+    isSpinning,
+    mode,
+    segments.length,
+    myIdentity,
+    myAssignedColor,
+    isUnlocked,
+    prizeWinner,
+  ]);
 
   const spinButtonLabel = useMemo(() => {
-    if (isSpinning) return 'กำลังหมุนวงล้อ...';
+    if (isSpinning) {
+      return mode === 'color'
+        ? 'กำลังหมุนวงล้อ...'
+        : 'กำลังหมุนคัดออก... ลุ้นระทึก!';
+    }
     if (mode === 'color') {
       if (!myIdentity) return 'กรุณาเลือกชื่อของคุณก่อน';
-      if (myAssignedColor) return `${myIdentity} หมุนรับ${myAssignedColor.name}แล้ว`;
+      if (myAssignedColor) {
+        return `${myIdentity} หมุนรับ${myAssignedColor.name}แล้ว`;
+      }
       return `หมุนสุ่มสีให้ "${myIdentity}"`;
     }
-    if (segments.length === 0) return 'สุ่มครบทุกคนแล้ว';
-    return `หมุนสุ่มรางวัลใหญ่ ${totalPrizeAmount}฿`;
-  }, [isSpinning, mode, myIdentity, myAssignedColor, segments.length, totalPrizeAmount]);
+    if (prizeWinner) {
+      return `ผู้โชคดีคือ "${prizeWinner.name}" (${prizeWinner.amount}฿)`;
+    }
+    if (!isUnlocked) {
+      return `เปิดหมุน ${PRIZE_UNLOCK_LABEL}`;
+    }
+    if (segments.length < 2) {
+      return 'ต้องมีผู้ร่วมสนุกอย่างน้อย 2 คน';
+    }
+    if (segments.length === 2) {
+      return 'หมุนรอบชิง! คัดออกคนสุดท้าย';
+    }
+    return `หมุนคัดออกคนที่ ${prizeEliminated.length + 1}`;
+  }, [
+    isSpinning,
+    mode,
+    myIdentity,
+    myAssignedColor,
+    prizeWinner,
+    isUnlocked,
+    segments.length,
+    prizeEliminated.length,
+  ]);
 
   const handleSpinStart = useCallback(() => {
     if (mode === 'color') {
@@ -119,11 +169,28 @@ export function App() {
         showToast(`${myIdentity} หมุนรับสีไปแล้ว หรือไม่พบรายชื่อในระบบ`, 'error');
         return false;
       }
+    } else {
+      if (!isUnlocked) {
+        showToast(`รางวัลใหญ่เปิดหมุนวันที่ ${PRIZE_UNLOCK_LABEL}`, 'error');
+        return false;
+      }
+      if (!canSpinPrize()) {
+        showToast('การคัดออกรางวัลใหญ่จบลงแล้ว', 'info');
+        return false;
+      }
     }
     initAudio();
     setIsSpinning(true);
     return true;
-  }, [mode, myIdentity, canPersonSpinColor, showToast, initAudio]);
+  }, [
+    mode,
+    myIdentity,
+    canPersonSpinColor,
+    isUnlocked,
+    canSpinPrize,
+    showToast,
+    initAudio,
+  ]);
 
   const handleSpinComplete = useCallback(
     (winningSegment) => {
@@ -149,18 +216,47 @@ export function App() {
           color: result.assignedColor,
         });
       } else {
-        const entry = addPrizeWinner(winningSegment.data);
-        playWinSound();
-        confettiRef.current?.launch();
+        const result = eliminatePrizeParticipant(winningSegment.data);
+        if (!result.ok) {
+          showToast('รายชื่อนี้ถูกคัดออกไปแล้ว หรือเกมจบลงแล้ว', 'info');
+          return;
+        }
+        playEliminateSound();
         setModalResult({
-          type: 'prize',
-          person: entry.name,
-          round: entry.round,
-          amount: entry.amount,
+          type: 'eliminated',
+          person: result.entry.name,
+          round: result.entry.round,
+          roastBadge: result.entry.roastBadge,
+          roastTitle: result.entry.roastTitle,
+          roastBody: result.entry.roastBody,
+          survivorsLeft: result.survivorsLeft,
+          pendingFinalWinner: result.finalWinner,
         });
       }
     },
-    [mode, myIdentity, commitColorAssignment, addPrizeWinner, playWinSound, showToast]
+    [
+      mode,
+      myIdentity,
+      commitColorAssignment,
+      eliminatePrizeParticipant,
+      playWinSound,
+      playEliminateSound,
+      showToast,
+    ]
+  );
+
+  const handleRevealWinner = useCallback(
+    (winner) => {
+      if (!winner) return;
+      playWinSound();
+      confettiRef.current?.launch();
+      setModalResult({
+        type: 'prize_winner',
+        person: winner.name,
+        amount: winner.amount,
+      });
+    },
+    [playWinSound]
   );
 
   const handleSwitchMode = (nextMode) => {
@@ -175,6 +271,10 @@ export function App() {
   };
 
   const handleRequestAddParticipant = (name, onAfterAdd) => {
+    if (isPrizeStarted) {
+      showToast('ไม่สามารถเพิ่มรายชื่อได้หลังเริ่มคัดออกรางวัลใหญ่แล้ว', 'error');
+      return;
+    }
     setConfirmState({
       title: 'ยืนยันการเพิ่มรายชื่อ',
       message: `คุณต้องการเพิ่ม "${name}" เข้ารายชื่อผู้ร่วมสนุกใช่หรือไม่?`,
@@ -187,6 +287,8 @@ export function App() {
           showToast(`เพิ่ม "${res.name}" เข้ารายชื่อแล้ว`, 'success');
         } else if (res.reason === 'duplicate') {
           showToast(`มีชื่อ "${name}" อยู่ในรายชื่อแล้ว`, 'error');
+        } else if (res.reason === 'prize_started') {
+          showToast('ล็อกรายชื่อแล้วเนื่องจากเริ่มคัดออกรางวัลใหญ่', 'error');
         }
         setConfirmState(null);
       },
@@ -194,8 +296,12 @@ export function App() {
   };
 
   const handleRequestDeleteParticipant = (name) => {
-    if (participants.length <= 1) {
-      showToast('ต้องมีรายชื่อผู้ร่วมสนุกอย่างน้อย 1 คน', 'error');
+    if (isPrizeStarted) {
+      showToast('ไม่สามารถลบรายชื่อได้หลังเริ่มคัดออกรางวัลใหญ่แล้ว', 'error');
+      return;
+    }
+    if (participants.length <= 2) {
+      showToast('ต้องมีรายชื่อผู้ร่วมสนุกอย่างน้อย 2 คน', 'error');
       return;
     }
     const hasAssigned = Boolean(assignments[name]);
@@ -207,14 +313,18 @@ export function App() {
       confirmLabel: 'ลบรายชื่อ',
       variant: 'danger',
       onConfirm: () => {
-        removeParticipant(name);
-        showToast(`ลบ "${name}" ออกจากรายชื่อแล้ว`, 'info');
+        const res = removeParticipant(name);
+        if (res.ok) {
+          showToast(`ลบ "${name}" ออกจากรายชื่อแล้ว`, 'info');
+        } else if (res.reason === 'prize_started') {
+          showToast('ล็อกรายชื่อแล้วเนื่องจากเริ่มคัดออกรางวัลใหญ่', 'error');
+        }
         setConfirmState(null);
       },
     });
   };
 
-  const tickerText = `งบของขวัญ 150 บาท/ท่าน • กองกลางรางวัลใหญ่ ${PRIZE_PER_PERSON} บาท/ท่าน (รวม ${totalPrizeAmount} บาท) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ)`;
+  const tickerText = `งบของขวัญ 150 บาท/ท่าน • กองกลางรางวัลใหญ่ ${PRIZE_PER_PERSON} บาท/ท่าน (รวม ${totalPrizeAmount} บาท) เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ)`;
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-zinc-900">
@@ -312,7 +422,11 @@ export function App() {
                     : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
                 }`}
               >
-                <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                {!isUnlocked && !prizeWinner ? (
+                  <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                ) : (
+                  <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                )}
                 <span>รางวัลใหญ่ ({totalPrizeAmount}฿)</span>
               </button>
             </div>
@@ -362,7 +476,9 @@ export function App() {
                 <>
                   <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6]">
                     <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
-                      {myIdentity ? `ชื่อของคุณ: ${myIdentity}` : 'ยังไม่ได้เลือกชื่อ'}
+                      {myIdentity
+                        ? `ชื่อของคุณ: ${myIdentity}`
+                        : 'ยังไม่ได้เลือกชื่อ'}
                     </span>
                     {myAssignedColor && (
                       <span
@@ -380,16 +496,49 @@ export function App() {
                     เหลือสีในวงล้อ {segments.length} จาก {ALL_COLORS.length} สี
                   </p>
                 </>
+              ) : prizeWinner ? (
+                <>
+                  <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-amber-100 border border-amber-300">
+                    <Crown className="w-4 h-4 text-amber-800" />
+                    <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
+                      ผู้โชคดีคนสุดท้าย: {prizeWinner.name} ({prizeWinner.amount}
+                      ฿)
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-500 mt-1">
+                    จบการคัดออกแล้ว • ล็อกผลถาวร
+                  </p>
+                </>
+              ) : !isUnlocked ? (
+                <div className="w-full max-w-md px-4 py-2.5 rounded-xl bg-zinc-900 text-white flex flex-col sm:flex-row items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+                    <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>เปิดหมุน {PRIZE_UNLOCK_LABEL}</span>
+                  </div>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-amber-300 text-xs font-bold tabular-nums shrink-0">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>
+                      อีก {remaining.days} วัน {pad2(remaining.hours)}:
+                      {pad2(remaining.minutes)}:{pad2(remaining.seconds)}
+                    </span>
+                  </div>
+                </div>
               ) : (
                 <>
                   <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-amber-50 border border-amber-200">
                     <Trophy className="w-4 h-4 text-amber-700" />
                     <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
-                      รางวัลใหญ่ {totalPrizeAmount} บาท
+                      คัดออกทีละคน • คนสุดท้ายรับ {totalPrizeAmount} บาท
                     </span>
+                    {isTestUnlocked && !isTimeReached && (
+                      <span className="px-2 py-0.5 rounded bg-zinc-900 text-amber-300 text-[10px] font-bold">
+                        โหมดทดสอบ
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-zinc-500 mt-1">
-                    ผู้มีสิทธิ์ลุ้น {segments.length} คน
+                    วงล้อชี้ชื่อใคร = ตกรอบ! • เหลือผู้รอดชีวิต {segments.length}{' '}
+                    คน
                   </p>
                 </>
               )}
@@ -407,7 +556,7 @@ export function App() {
             />
           </section>
 
-          {/* Right: Results / History */}
+          {/* Right: Results / Elimination Board */}
           <aside className="lg:col-span-5">
             {mode === 'color' ? (
               <ColorResultsPanel
@@ -415,16 +564,17 @@ export function App() {
                 assignments={assignments}
                 myIdentity={myIdentity}
                 isSpinning={isSpinning}
+                isListLocked={isPrizeStarted}
                 onRequestAdd={handleRequestAddParticipant}
                 onRequestDelete={handleRequestDeleteParticipant}
                 onToast={showToast}
               />
             ) : (
               <PrizeHistoryPanel
-                participantCount={participants.length}
-                prizeHistory={prizeHistory}
-                removeWinnerOnNext={removeWinnerOnNext}
-                onToggleRemoveWinner={toggleRemoveWinner}
+                participants={participants}
+                prizeEliminated={prizeEliminated}
+                prizeWinner={prizeWinner}
+                isUnlocked={isUnlocked}
               />
             )}
           </aside>
@@ -442,7 +592,11 @@ export function App() {
       />
 
       {/* Spin Result Modal */}
-      <ResultModal result={modalResult} onClose={() => setModalResult(null)} />
+      <ResultModal
+        result={modalResult}
+        onClose={() => setModalResult(null)}
+        onRevealWinner={handleRevealWinner}
+      />
 
       {/* Confirm Modal for Create / Delete */}
       <ConfirmModal

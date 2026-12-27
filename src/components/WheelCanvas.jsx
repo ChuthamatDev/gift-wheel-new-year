@@ -67,6 +67,26 @@ export function WheelCanvas({
       return;
     }
 
+    if (count === 1) {
+      const seg = segments[0];
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = seg.hex;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#FAF8F5';
+      ctx.stroke();
+
+      ctx.fillStyle = seg.text;
+      ctx.font = `700 ${Math.max(18, radius * 0.14)}px "IBM Plex Sans Thai", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(seg.label, cx, cy - radius * 0.45);
+      ctx.restore();
+      return;
+    }
+
     const arc = (2 * Math.PI) / count;
     const currentRotation = rotationRef.current;
 

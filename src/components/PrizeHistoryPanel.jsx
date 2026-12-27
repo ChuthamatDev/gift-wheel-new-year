@@ -1,82 +1,133 @@
-import { Trophy } from 'lucide-react';
+import { Crown, Flame, ShieldCheck, Trophy } from 'lucide-react';
 import { PRIZE_PER_PERSON } from '../constants/gameData';
 
 export function PrizeHistoryPanel({
-  participantCount,
-  prizeHistory,
-  removeWinnerOnNext,
-  onToggleRemoveWinner,
+  participants,
+  prizeEliminated,
+  prizeWinner,
+  isUnlocked,
 }) {
-  const totalPrize = participantCount * PRIZE_PER_PERSON;
+  const totalPrize = participants.length * PRIZE_PER_PERSON;
+  const eliminatedSet = new Set(prizeEliminated.map((e) => e.name));
+  const survivors = participants.filter((name) => !eliminatedSet.has(name));
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E6E1D6] p-5 sm:p-6 flex flex-col gap-4">
+    <div className="bg-white rounded-2xl border border-[#E6E1D6] p-4 sm:p-5 flex flex-col gap-3.5">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="font-display text-xl font-bold text-zinc-900 flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-amber-600" />
-            <span>ประวัติผู้โชคดีรางวัลใหญ่</span>
+          <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-900 flex items-center gap-2">
+            <Trophy className="w-5 h-5 text-amber-600 shrink-0" />
+            <span>กระดานคัดออกรางวัลใหญ่</span>
           </h2>
           <p className="text-xs text-zinc-500 mt-0.5">
-            กองกลาง {PRIZE_PER_PERSON} บาท × {participantCount} คน = {totalPrize} บาท
+            คัดออกทีละคน • คนสุดท้ายรับ {totalPrize} บาท ({PRIZE_PER_PERSON}฿ ×{' '}
+            {participants.length} คน)
           </p>
         </div>
-        <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold shrink-0">
-          {prizeHistory.length} รอบ
+        <span
+          className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold shrink-0 ${
+            prizeWinner
+              ? 'bg-amber-100 border-amber-300 text-amber-900'
+              : 'bg-zinc-100 border-zinc-200 text-zinc-700'
+          }`}
+        >
+          {prizeWinner
+            ? 'ได้ผู้ชนะแล้ว'
+            : `รอด ${survivors.length} / ${participants.length} คน`}
         </span>
       </div>
 
-      <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] cursor-pointer hover:border-zinc-400 transition-colors">
-        <div className="flex flex-col">
-          <span className="text-sm font-medium text-zinc-900">
-            ตัดชื่อผู้ชนะออกในรอบถัดไป
-          </span>
-          <span className="text-xs text-zinc-500">
-            ป้องกันการสุ่มได้ชื่อเดิมซ้ำหากสุ่มหลายรางวัล
+      {/* Grand Prize Winner Card */}
+      {prizeWinner && (
+        <div className="p-4 rounded-xl bg-amber-50 border-2 border-amber-400 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-amber-400 border border-zinc-900 flex items-center justify-center text-zinc-950 shrink-0">
+              <Crown className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">
+                ผู้โชคดีคนสุดท้าย
+              </p>
+              <p className="font-display text-xl font-bold text-zinc-900 truncate">
+                {prizeWinner.name}
+              </p>
+              <p className="text-xs text-amber-800">
+                ยืนหนึ่งรับทรัพย์ • เวลา {prizeWinner.time} น.
+              </p>
+            </div>
+          </div>
+          <span className="px-3 py-1.5 rounded-xl bg-zinc-900 text-white font-display font-bold text-sm shrink-0">
+            {prizeWinner.amount}฿
           </span>
         </div>
-        <div className="relative inline-flex items-center shrink-0">
-          <input
-            type="checkbox"
-            checked={removeWinnerOnNext}
-            onChange={onToggleRemoveWinner}
-            className="sr-only peer"
-          />
-          <div className="w-11 h-6 bg-zinc-300 rounded-full peer peer-checked:bg-zinc-900 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full" />
-        </div>
-      </label>
+      )}
 
-      <div className="flex flex-col gap-2.5 max-h-[360px] overflow-y-auto pr-1">
-        {prizeHistory.length === 0 ? (
-          <div className="text-center py-8 px-4 rounded-xl bg-[#FAF8F5] border border-dashed border-zinc-300 text-zinc-500 text-sm">
-            ยังไม่มีประวัติการสุ่มรางวัลใหญ่
+      {/* Remaining Survivors */}
+      {!prizeWinner && (
+        <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6]">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 mb-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+            <span>ผู้ที่ยังมีสิทธิ์ลุ้น ({survivors.length} คน)</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {survivors.map((name) => (
+              <span
+                key={name}
+                className="px-2.5 py-1 rounded-lg bg-white border border-zinc-200 text-xs font-semibold text-zinc-900"
+              >
+                {name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Eliminated List */}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between text-xs font-semibold text-zinc-500">
+          <span className="inline-flex items-center gap-1">
+            <Flame className="w-3.5 h-3.5 text-red-600" />
+            ทำเนียบผู้ตกรอบ ({prizeEliminated.length} คน)
+          </span>
+          {!isUnlocked && !prizeWinner && (
+            <span className="text-amber-700">รอเปิดหมุน 31/12 22:00 น.</span>
+          )}
+        </div>
+
+        {prizeEliminated.length === 0 ? (
+          <div className="text-center py-6 px-4 rounded-xl bg-[#FAF8F5] border border-dashed border-zinc-300 text-zinc-500 text-xs sm:text-sm">
+            ยังไม่มีผู้ตกรอบ
             <br />
-            กดปุ่มหมุนวงล้อเพื่อลุ้นรับ {totalPrize} บาท
+            {isUnlocked
+              ? 'กดหมุนวงล้อเพื่อเริ่มคัดออกคนแรกได้เลย!'
+              : 'รอถึงวันที่ 31/12/2026 เวลา 22:00 น. เพื่อเริ่มคัดออกทีละคน'}
           </div>
         ) : (
-          prizeHistory.map((item) => (
-            <div
-              key={`${item.round}-${item.name}-${item.time}`}
-              className="flex items-center justify-between px-4 py-3 rounded-xl bg-amber-50/70 border border-amber-200"
-            >
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700">
-                  <Trophy className="w-4 h-4" />
-                </span>
-                <div>
-                  <div className="font-display font-bold text-base text-zinc-900">
-                    {item.name}
+          <div className="flex flex-col gap-2 max-h-[300px] overflow-y-auto pr-1">
+            {prizeEliminated.map((item) => (
+              <div
+                key={`${item.round}-${item.name}`}
+                className="px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 flex flex-col gap-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="px-2 py-0.5 rounded-md bg-red-100 border border-red-200 text-red-800 text-[11px] font-bold shrink-0">
+                      ออกคนที่ {item.round}
+                    </span>
+                    <span className="font-display font-bold text-sm sm:text-base text-zinc-900 line-through decoration-red-500/70 truncate">
+                      {item.name}
+                    </span>
                   </div>
-                  <div className="text-xs text-zinc-500">
-                    รอบที่ {item.round} • เวลา {item.time} น.
-                  </div>
+                  <span className="text-[11px] text-zinc-400 shrink-0">
+                    {item.time} น.
+                  </span>
                 </div>
+                <p className="text-xs text-zinc-600 leading-snug">
+                  “{item.roastTitle}”
+                </p>
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-zinc-900 text-white text-xs font-semibold">
-                {item.amount ?? totalPrize}฿
-              </span>
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
     </div>
