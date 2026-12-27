@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>วงล้อหมุนสุ่มสี & รางวัลใหญ่ จับสลากของขวัญปีใหม่</title>
+  
+  <!-- Google Fonts: Prompt & Kanit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'sans-serif'],
+            display: ['Kanit', 'sans-serif'],
+          },
+          colors: {
+            party: {
+              bg: '#0B1120',
+              card: '#131C31',
+              gold: '#FBBF24',
+              goldLight: '#FDE68A',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* พื้นหลังธีมปาร์ตี้ปีใหม่ */
+    body {
+      background-color: #0B1120;
+      background-image: 
+        radial-gradient(circle at 15% 15%, rgba(251, 191, 36, 0.12) 0%, transparent 40%),
+        radial-gradient(circle at 85% 20%, rgba(168, 85, 247, 0.14) 0%, transparent 45%),
+        radial-gradient(circle at 50% 90%, rgba(56, 189, 248, 0.10) 0%, transparent 50%);
+      color: #F8FAFC;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* เอฟเฟกต์กรอบแก้ว */
+    .glass-panel {
+      background: rgba(19, 28, 49, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* แอนิเมชันลูกศรชี้เด้งตามหมุด */
+    @keyframes pointerTick {
+      0% { transform: translateX(-50%) rotate(0deg); }
+      40% { transform: translateX(-50%) rotate(-18deg); }
+      100% { transform: translateX(-50%) rotate(0deg); }
+    }
+    .pointer-tick {
+      animation: pointerTick 0.11s ease-out;
+    }
+
+    /* แอนิเมชันปุ่มหมุนเรืองแสง */
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 20px rgba(251, 191, 36, 0.45), 0 0 40px rgba(249, 115, 22, 0.25); }
+      50% { box-shadow: 0 0 32px rgba(251, 191, 36, 0.75), 0 0 60px rgba(249, 115, 22, 0.45); }
+    }
+    .btn-spin-glow {
+      animation: pulseGlow 2.2s infinite ease-in-out;
+    }
+
+    /* แอนิเมชัน Modal เด้งขึ้น */
+    @keyframes modalPop {
+      0% { opacity: 0; transform: scale(0.85) translateY(16px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .modal-pop {
+      animation: modalPop 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* ปรับแต่ง Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(251, 191, 36, 0.6);
+    }
+
+    /* Canvas พลุกระดาษเต็มจอ */
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-400 selection:text-slate-900">
+
+  <!-- Canvas สำหรับเอฟเฟกต์พลุกระดาษ (Confetti) -->
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Wrapper หลัก -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-5">
+
+    <!-- Header & Sound Control -->
+    <header class="flex flex-col md:flex-row items-center justify-between gap-4">
+      <div class="text-center md:text-left">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-medium mb-1.5">
+          <span>✨</span>
+          <span>ปาร์ตี้จับสลากของขวัญปีใหม่</span>
+          <span>🎉</span>
+        </div>
+        <h1 class="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-yellow-400 to-orange-400 bg-clip-text text-transparent">
+          วงล้อสุ่มสี &amp; สุ่มรางวัลใหญ่
+        </h1>
+      </div>
+
+      <!-- แถบสลับโหมด + ปุ่มเสียง -->
+      <div class="flex flex-wrap items-center justify-center gap-2.5">
+        <div class="glass-panel p-1.5 rounded-2xl flex items-center gap-1.5">
+          <button id="tabColorBtn" onclick="switchMode('color')" class="px-4 py-2.5 rounded-xl font-display font-semibold text-sm sm:text-base transition-all duration-200 flex items-center gap-2">
+            <span>🎨</span>
+            <span>สุ่มสี (9 คน 9 สี)</span>
+          </button>
+          <button id="tabPrizeBtn" onclick="switchMode('prize')" class="px-4 py-2.5 rounded-xl font-display font-semibold text-sm sm:text-base transition-all duration-200 flex items-center gap-2">
+            <span>🏆</span>
+            <span>รางวัลใหญ่ (450฿)</span>
+          </button>
+        </div>
+
+        <button id="soundToggleBtn" onclick="toggleSound()" title="เปิด/ปิดเสียงเอฟเฟกต์" class="glass-panel p-3 rounded-2xl hover:bg-slate-800/80 transition-colors text-amber-300 flex items-center gap-2 text-sm font-medium">
+          <span id="soundIcon" class="text-lg">🔊</span>
+          <span class="hidden sm:inline" id="soundLabel">เปิดเสียง</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- แถบกติกาเด่นชัด -->
+    <section class="rounded-2xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-purple-500/20 border border-amber-400/35 px-4 py-3 sm:px-6 sm:py-3.5 shadow-lg">
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-center text-sm sm:text-base font-medium text-amber-50">
+        <span class="inline-flex items-center gap-1.5 bg-rose-500/30 border border-rose-400/40 text-rose-200 px-3 py-0.5 rounded-full text-xs sm:text-sm font-semibold shrink-0">
+          🚫 กติกาสำคัญ
+        </span>
+        <p class="leading-relaxed">
+          <strong class="text-amber-300">ห้ามใช้/ห้ามห่อของกิน ขนม น้ำ เครื่องดื่ม</strong> นอกนั้นได้หมด
+          <span class="mx-1.5 text-amber-400/70">•</span>
+          งบของขวัญ <strong class="text-emerald-300">150 บาท/คน</strong>
+          <span class="mx-1.5 text-amber-400/70">•</span>
+          กองกลางรางวัลใหญ่ <strong class="text-amber-300">50 บาท/คน (รวม 450 บาท)</strong>
+        </p>
+      </div>
+    </section>
+
+    <!-- พื้นที่หลัก: ซ้าย (วงล้อ) + ขวา (ตารางผลลัพธ์/ประวัติ) -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- ฝั่งซ้าย: วงล้อหมุน (7 คอลัมน์บนจอใหญ่) -->
+      <section class="lg:col-span-7 glass-panel rounded-3xl p-5 sm:p-7 flex flex-col items-center justify-center relative overflow-hidden">
+        
+        <!-- แถบสถานะด้านบนวงล้อ -->
+        <div id="wheelHeaderInfo" class="w-full flex flex-col items-center text-center mb-4 z-10">
+          <!-- แสดงคิวคนหมุนในโหมดสุ่มสี -->
+          <div id="colorTurnBanner" class="flex flex-col items-center gap-1.5">
+            <span class="text-xs sm:text-sm text-slate-400 uppercase tracking-wider font-medium">กำลังสุ่มสีให้</span>
+            <div class="inline-flex items-center gap-2.5 bg-slate-900/90 border-2 border-amber-400/60 px-6 py-2 rounded-2xl shadow-lg">
+              <span class="text-xl">🎯</span>
+              <span class="font-display text-xl sm:text-2xl font-bold text-white">คิวของ: <span id="currentPersonName" class="text-amber-400">ตี๋</span></span>
+            </div>
+            <p id="remainingColorsText" class="text-xs sm:text-sm text-slate-300 mt-1">เหลือสีในวงล้อ 9 จาก 9 สี</p>
+          </div>
+
+          <!-- แสดงหัวข้อในโหมดรางวัลใหญ่ -->
+          <div id="prizeTurnBanner" class="hidden flex-col items-center gap-1.5">
+            <span class="text-xs sm:text-sm text-amber-300 uppercase tracking-wider font-semibold">✨ ลุ้นรับเงินกองกลาง ✨</span>
+            <div class="inline-flex items-center gap-2.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-2 border-amber-400/70 px-6 py-2 rounded-2xl shadow-lg">
+              <span class="text-2xl">🏆</span>
+              <span class="font-display text-xl sm:text-2xl font-bold text-amber-300">รางวัลใหญ่ 450 บาท</span>
+            </div>
+            <p id="remainingPrizePeopleText" class="text-xs sm:text-sm text-slate-300 mt-1">ผู้มีสิทธิ์ลุ้น 9 คน</p>
+          </div>
+        </div>
+
+        <!-- คอนเทนเนอร์วงล้อ Canvas -->
+        <div class="relative w-full max-w-[440px] aspect-square flex items-center justify-center my-2 select-none">
+          
+          <!-- ลูกศรชี้ด้านบน (Pointer) -->
+          <div id="wheelPointer" class="absolute -top-3 left-1/2 -translate-x-1/2 z-30 drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)] pointer-events-none">
+            <svg width="46" height="54" viewBox="0 0 46 54" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M23 52L4.5 14C2.5 9.8 5.5 4 10.2 4H35.8C40.5 4 43.5 9.8 41.5 14L23 52Z" fill="url(#pointerGrad)" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+              <circle cx="23" cy="15" r="5" fill="#0F172A"/>
+              <defs>
+                <linearGradient id="pointerGrad" x1="23" y1="4" x2="23" y2="52" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FDE047"/>
+                  <stop offset="1" stop-color="#EA580C"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+
+          <!-- ตัววงล้อ Canvas -->
+          <div id="canvasWrapper" class="w-full h-full rounded-full p-2.5 bg-gradient-to-tr from-amber-500 via-yellow-300 to-orange-500 shadow-[0_0_50px_rgba(251,191,36,0.22)] relative">
+            <canvas id="wheelCanvas" class="w-full h-full rounded-full block cursor-pointer"></canvas>
+            
+            <!-- ปุ่มกดตรงกลางวงล้อ -->
+            <button id="centerSpinBtn" onclick="startSpin()" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 border-4 border-white shadow-[0_6px_20px_rgba(0,0,0,0.5)] flex flex-col items-center justify-center text-slate-950 font-display font-extrabold text-sm sm:text-base hover:scale-105 active:scale-95 transition-transform z-20 cursor-pointer">
+              <span>หมุน!</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ปุ่มหมุนวงล้อหลักด้านล่าง -->
+        <div class="w-full max-w-sm mt-5 flex flex-col items-center gap-3 z-10">
+          <button id="mainSpinBtn" onclick="startSpin()" class="w-full py-3.5 px-8 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-400 to-rose-500 hover:from-amber-300 hover:to-rose-400 text-slate-950 font-display font-extrabold text-xl tracking-wide shadow-xl transition-all active:scale-95 btn-spin-glow disabled:opacity-50 disabled:cursor-not-allowed disabled:animate-none">
+            🎡 หมุนวงล้อเลย!
+          </button>
+          <p class="text-xs text-slate-400">คลิกปุ่มด้านบนหรือกดตรงกลางวงล้อเพื่อเริ่มหมุน</p>
+        </div>
+      </section>
+
+      <!-- ฝั่งขวา: ตารางจับคู่ (โหมด 1) หรือ ประวัติรางวัลใหญ่ (โหมด 2) -->
+      <aside class="lg:col-span-5 flex flex-col gap-5">
+
+        <!-- แผงควบคุม โหมด 1: ตารางจับคู่ 9 คน 9 สี -->
+        <div id="colorSidePanel" class="glass-panel rounded-3xl p-5 sm:p-6 flex flex-col gap-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-display text-xl font-bold text-white flex items-center gap-2">
+                <span>📋</span> ตารางจับคู่สี (9 คน)
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">คลิกที่ชื่อเพื่อเลือกคิวหมุนได้ทันที</p>
+            </div>
+            <span id="assignedCountBadge" class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-semibold">
+              0 / 9 คน
+            </span>
+          </div>
+
+          <!-- รายชื่อผู้เข้าร่วม 9 คน -->
+          <div id="participantsList" class="flex flex-col gap-2 max-h-[420px] overflow-y-auto pr-1">
+            <!-- สร้างด้วย JS -->
+          </div>
+
+          <!-- ปุ่มจัดการด่วน -->
+          <div class="pt-3 border-t border-slate-700/70 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button onclick="openConfirmModal('autoAssign')" class="py-2.5 px-4 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/40 text-indigo-200 font-medium text-sm transition-colors flex items-center justify-center gap-1.5">
+              <span>⚡</span> สุ่มจับคู่ทั้งหมดทันที
+            </button>
+            <button onclick="copyToGoogleSheet()" class="py-2.5 px-4 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 font-medium text-sm transition-colors flex items-center justify-center gap-1.5">
+              <span>📄</span> คัดลอกลง Google Sheet
+            </button>
+            <button onclick="openConfirmModal('resetColor')" class="sm:col-span-2 py-2.5 px-4 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/35 text-rose-300 font-medium text-sm transition-colors flex items-center justify-center gap-1.5">
+              <span>🔄</span> รีเซ็ตผลสุ่มสีทั้งหมด
+            </button>
+          </div>
+        </div>
+
+        <!-- แผงควบคุม โหมด 2: ประวัติรางวัลใหญ่ -->
+        <div id="prizeSidePanel" class="hidden glass-panel rounded-3xl p-5 sm:p-6 flex-col gap-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-display text-xl font-bold text-amber-300 flex items-center gap-2">
+                <span>🏆</span> ประวัติผู้โชคดีรางวัลใหญ่
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">กองกลาง 50 บาท × 9 คน = 450 บาท</p>
+            </div>
+            <span id="prizeCountBadge" class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-semibold">
+              0 รอบ
+            </span>
+          </div>
+
+          <!-- ตัวเลือกตัดชื่อผู้ชนะออกในรอบถัดไป -->
+          <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-900/70 border border-slate-700/70 cursor-pointer hover:border-amber-400/40 transition-colors">
+            <div class="flex flex-col">
+              <span class="text-sm font-medium text-slate-100">ตัดชื่อผู้ชนะออกในรอบถัดไป</span>
+              <span class="text-xs text-slate-400">ป้องกันการสุ่มได้ชื่อเดิมซ้ำหากสุ่มหลายรางวัล</span>
+            </div>
+            <div class="relative inline-flex items-center">
+              <input type="checkbox" id="removeWinnerToggle" onchange="toggleRemoveWinner()" class="sr-only peer">
+              <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-400"></div>
+            </div>
+          </label>
+
+          <!-- รายการประวัติผู้ชนะ -->
+          <div id="prizeHistoryList" class="flex flex-col gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+            <!-- สร้างด้วย JS -->
+          </div>
+
+          <!-- ปุ่มรีเซ็ตประวัติรางวัลใหญ่ -->
+          <div class="pt-3 border-t border-slate-700/70">
+            <button onclick="openConfirmModal('resetPrize')" class="w-full py-2.5 px-4 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/35 text-rose-300 font-medium text-sm transition-colors flex items-center justify-center gap-1.5">
+              <span>🗑️</span> ล้างประวัติรางวัลใหญ่ทั้งหมด
+            </button>
+          </div>
+        </div>
+
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal ประกาศผลลัพธ์หลังหมุนเสร็จ -->
+  <div id="resultModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div class="modal-pop glass-panel w-full max-w-md rounded-3xl p-6 sm:p-8 text-center border-2 border-amber-400/50 shadow-[0_0_60px_rgba(251,191,36,0.25)] relative">
+      
+      <div id="resultEmoji" class="text-5xl sm:text-6xl mb-3">🎉</div>
+      <p id="resultSubtitle" class="text-sm sm:text-base text-slate-300 font-medium mb-2">ยินดีด้วย!</p>
+      <h3 id="resultTitle" class="font-display text-3xl sm:text-4xl font-extrabold text-white mb-4">ตี๋</h3>
+      
+      <!-- ป้ายแสดงสีที่ได้ (เฉพาะโหมดสี) -->
+      <div id="resultColorBox" class="hidden flex-col items-center justify-center gap-2 my-4">
+        <span class="text-xs text-slate-400">สีธีมของขวัญที่คุณจับได้คือ</span>
+        <div id="resultColorPill" class="px-8 py-3.5 rounded-2xl font-display text-2xl sm:text-3xl font-extrabold shadow-lg border-2 border-white/30">
+          สีแดง
+        </div>
+      </div>
+
+      <!-- ป้ายแสดงรางวัลใหญ่ (เฉพาะโหมดรางวัลใหญ่) -->
+      <div id="resultPrizeBox" class="hidden flex-col items-center justify-center gap-2 my-4">
+        <div class="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-400/20 via-yellow-400/25 to-orange-400/20 border border-amber-400/60 text-amber-300 font-display text-xl sm:text-2xl font-bold">
+          🏆 รับเงินรางวัลใหญ่ 450 บาท!
+        </div>
+      </div>
+
+      <!-- ปุ่มดำเนินการใน Modal -->
+      <div id="resultModalActions" class="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+        <!-- สร้างปุ่มตามโหมดด้วย JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal ยืนยันการดำเนินการ (แทน confirm()) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div class="modal-pop glass-panel w-full max-w-sm rounded-3xl p-6 text-center border border-slate-600/60 shadow-2xl">
+      <div id="confirmIcon" class="text-4xl mb-3">⚠️</div>
+      <h3 id="confirmTitle" class="font-display text-xl font-bold text-white mb-2">ยืนยันการดำเนินการ</h3>
+      <p id="confirmMessage" class="text-sm text-slate-300 mb-6 leading-relaxed">คุณต้องการดำเนินการนี้ใช่หรือไม่?</p>
+      <div class="flex gap-3 justify-center">
+        <button onclick="closeConfirmModal()" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-sm transition-colors">
+          ยกเลิก
+        </button>
+        <button id="confirmOkBtn" class="flex-1 py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition-colors">
+          ยืนยัน
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. ข้อมูลพื้นฐาน (รายชื่อ 9 คน & สี 9 สี)
+    // ==========================================
+    const PARTICIPANTS = ['ตี๋', 'ฟิว', 'ต่อ', 'ไนท์', 'แป๊บ', 'ฟ้า', 'แพรว', 'ป๋อ', 'โบ้'];
+
+    const ALL_COLORS = [
+      { id: 'red',    name: 'สีแดง',    hex: '#EF4444', text: '#FFFFFF' },
+      { id: 'orange', name: 'สีส้ม',    hex: '#F97316', text: '#FFFFFF' },
+      { id: 'yellow', name: 'สีเหลือง', hex: '#FACC15', text: '#1E293B' },
+      { id: 'green',  name: 'สีเขียว',  hex: '#22C55E', text: '#FFFFFF' },
+      { id: 'blue',   name: 'สีฟ้า',    hex: '#38BDF8', text: '#0F172A' },
+      { id: 'purple', name: 'สีม่วง',   hex: '#A855F7', text: '#FFFFFF' },
+      { id: 'pink',   name: 'สีชมพู',   hex: '#EC4899', text: '#FFFFFF' },
+      { id: 'white',  name: 'สีขาว',    hex: '#F8FAFC', text: '#0F172A' },
+      { id: 'black',  name: 'สีดำ',     hex: '#1E293B', text: '#FFFFFF' }
+    ];
+
+    // สีสดใสสำหรับช่องรายชื่อในโหมดรางวัลใหญ่
+    const PRIZE_SLICE_COLORS = [
+      { hex: '#F43F5E', text: '#FFFFFF' },
+      { hex: '#F97316', text: '#FFFFFF' },
+      { hex: '#EAB308', text: '#0F172A' },
+      { hex: '#10B981', text: '#FFFFFF' },
+      { hex: '#06B6D4', text: '#0F172A' },
+      { hex: '#3B82F6', text: '#FFFFFF' },
+      { hex: '#8B5CF6', text: '#FFFFFF' },
+      { hex: '#EC4899', text: '#FFFFFF' },
+      { hex: '#14B8A6', text: '#0F172A' }
+    ];
+
+    const STORAGE_KEY = 'ny_gift_wheel_state_v1';
+
+    // ==========================================
+    // 2. สถานะของแอป (State)
+    // ==========================================
+    let state = {
+      mode: 'color',               // 'color' | 'prize'
+      soundEnabled: true,
+      assignments: {},             // { 'ตี๋': colorObj, ... }
+      selectedPerson: 'ตี๋',
+      prizeHistory: [],            // [{ round, name, time }]
+      removeWinnerOnNext: false
+    };
+
+    // ตัวแปรสำหรับการหมุนวงล้อ
+    let currentRotation = 0;       // หน่วย radians
+    let isSpinning = false;
+    let pendingResult = null;      // เก็บผลชั่วคราวก่อนกดยืนยันในโหมดสี
+    let confirmActionType = null;
+
+    // ตัวแปร Canvas
+    const canvas = document.getElementById('wheelCanvas');
+    const ctx = canvas.getContext('2d');
+    const pointerEl = document.getElementById('wheelPointer');
+
+    // ==========================================
+    // 3. ระบบเสียงด้วย Web Audio API
+    // ==========================================
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    // เสียงติ๊กๆ เมื่อหมุดวงล้อผ่านลูกศร
+    function playTickSound() {
+      if (!state.soundEnabled) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(920, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(240, audioCtx.currentTime + 0.045);
+
+        gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.055);
+      } catch (e) {
+        // ข้ามหากเบราว์เซอร์บล็อกเสียง
+      }
+    }
+
+    // เสียงเมโลดี้ฉลองเมื่อได้ผู้ชนะ
+    function playWinSound() {
+      if (!state.soundEnabled) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+
+        const now = audioCtx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50]; // C5 E5 G5 C6 G5 C6
+        const times = [0, 0.11, 0.22, 0.34, 0.50, 0.62];
+        const durations = [0.14, 0.14, 0.14, 0.22, 0.14, 0.55];
+
+        notes.forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          osc.type = idx === notes.length - 1 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, now + times[idx]);
+
+          gain.gain.setValueAtTime(0.001, now + times[idx]);
+          gain.gain.linearRampToValueAtTime(0.22, now + times[idx] + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + times[idx] + durations[idx]);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc.start(now + times[idx]);
+          osc.stop(now + times[idx] + durations[idx] + 0.02);
+        });
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      saveState();
+      updateSoundUI();
+      if (state.soundEnabled) playTickSound();
+    }
+
+    function updateSoundUI() {
+      document.getElementById('soundIcon').textContent = state.soundEnabled ? '🔊' : '🔇';
+      document.getElementById('soundLabel').textContent = state.soundEnabled ? 'เปิดเสียง' : 'ปิดเสียง';
+    }
+
+    // ==========================================
+    // 4. ระบบบันทึก & โหลดข้อมูล (localStorage)
+    // ==========================================
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state = { ...state, ...parsed };
+        }
+      } catch (e) {}
+      ensureValidSelectedPerson();
+    }
+
+    function ensureValidSelectedPerson() {
+      const unassigned = PARTICIPANTS.filter(p => !state.assignments[p]);
+      if (unassigned.length > 0) {
+        if (!state.selectedPerson || state.assignments[state.selectedPerson]) {
+          state.selectedPerson = unassigned[0];
+        }
+      } else {
+        state.selectedPerson = null;
+      }
+    }
+
+    // ==========================================
+    // 5. การดึงรายการช่องบนวงล้อตามโหมดปัจจุบัน
+    // ==========================================
+    function getWheelSegments() {
+      if (state.mode === 'color') {
+        const usedIds = Object.values(state.assignments).map(c => c.id);
+        return ALL_COLORS.filter(c => !usedIds.includes(c.id)).map(c => ({
+          label: c.name,
+          hex: c.hex,
+          text: c.text,
+          data: c
+        }));
+      } else {
+        let pool = [...PARTICIPANTS];
+        if (state.removeWinnerOnNext) {
+          const wonNames = state.prizeHistory.map(h => h.name);
+          pool = pool.filter(name => !wonNames.includes(name));
+        }
+        return pool.map((name) => {
+          const origIdx = PARTICIPANTS.indexOf(name);
+          const colorStyle = PRIZE_SLICE_COLORS[origIdx % PRIZE_SLICE_COLORS.length];
+          return {
+            label: name,
+            hex: colorStyle.hex,
+            text: colorStyle.text,
+            data: name
+          };
+        });
+      }
+    }
+
+    // ==========================================
+    // 6. การวาดวงล้อ Canvas (คมชัด รองรับทุกขนาดจอ)
+    // ==========================================
+    function resizeCanvas() {
+      const wrapper = document.getElementById('canvasWrapper');
+      const rect = wrapper.getBoundingClientRect();
+      const size = Math.max(240, rect.width - 20); // หัก padding 10px สองฝั่ง
+      const dpr = window.devicePixelRatio || 1;
+
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      drawWheel();
+    }
+
+    function drawWheel() {
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.width / dpr;
+      const height = canvas.height / dpr;
+      const cx = width / 2;
+      const cy = height / 2;
+      const radius = Math.min(cx, cy) - 4;
+
+      ctx.clearRect(0, 0, width, height);
+
+      const segments = getWheelSegments();
+      const count = segments.length;
+
+      // กรณีไม่มีรายการเหลือในวงล้อ
+      if (count === 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#1E293B';
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#334155';
+        ctx.stroke();
+
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = `600 ${Math.max(15, radius * 0.1)}px Kanit, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const msg = state.mode === 'color' ? 'สุ่มครบทั้ง 9 คนแล้ว! 🎉' : 'สุ่มครบทุกคนแล้ว!';
+        ctx.fillText(msg, cx, cy - 38);
+        ctx.restore();
+        return;
+      }
+
+      const arc = (2 * Math.PI) / count;
+
+      // วาดแต่ละช่อง
+      for (let i = 0; i < count; i++) {
+        const seg = segments[i];
+        const startAngle = currentRotation + i * arc;
+        const endAngle = startAngle + arc;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, radius, startAngle, endAngle);
+        ctx.closePath();
+
+        ctx.fillStyle = seg.hex;
+        ctx.fill();
+
+        // เส้นแบ่งช่อง
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.stroke();
+
+        // วาดข้อความชื่อสี/ชื่อคน
+        ctx.translate(cx, cy);
+        ctx.rotate(startAngle + arc / 2);
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = seg.text;
+
+        const fontSize = Math.max(14, Math.min(24, radius * (count <= 4 ? 0.14 : 0.115)));
+        ctx.font = `700 ${fontSize}px Kanit, sans-serif`;
+
+        // เพิ่มเงาอ่อนๆ ให้ตัวหนังสืออ่านง่าย
+        ctx.shadowColor = seg.text === '#FFFFFF' ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.35)';
+        ctx.shadowBlur = 4;
+        ctx.fillText(seg.label, radius - 22, 0);
+        ctx.restore();
+      }
+
+      // วาดหมุดทองรอบขอบวงล้อ
+      for (let i = 0; i < count; i++) {
+        const pegAngle = currentRotation + i * arc;
+        const px = cx + (radius - 7) * Math.cos(pegAngle);
+        const py = cy + (radius - 7) * Math.sin(pegAngle);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#FEF08A';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#92400E';
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // คำนวณดัชนีช่องที่อยู่ใต้ลูกศรด้านบน (-Math.PI / 2 หรือ 1.5 * Math.PI) แบบแม่นยำ 100%
+    function getIndexAtPointer(rotation, count) {
+      if (count <= 0) return -1;
+      const arc = (2 * Math.PI) / count;
+      const pointerAngle = 1.5 * Math.PI; // ด้านบน 12 นาฬิกา
+      const normalizedRot = ((rotation % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      const relAngle = (pointerAngle - normalizedRot + 2 * Math.PI) % (2 * Math.PI);
+      return Math.floor(relAngle / arc) % count;
+    }
+
+    // ==========================================
+    // 7. ลอจิกการหมุนวงล้อ (Cubic Ease-Out)
+    // ==========================================
+    function startSpin() {
+      if (isSpinning) return;
+
+      const segments = getWheelSegments();
+      if (segments.length === 0) {
+        showToast(state.mode === 'color' ? 'สุ่มสีครบทั้ง 9 คนแล้ว!' : 'ไม่มีรายชื่อเหลือในวงล้อแล้ว', 'info');
+        return;
+      }
+
+      if (state.mode === 'color' && !state.selectedPerson) {
+        showToast('ทุกคนได้รับสีครบแล้ว!', 'info');
+        return;
+      }
+
+      initAudio();
+      isSpinning = true;
+      updateButtonsState();
+
+      // สุ่มจำนวนรอบ (6 - 9 รอบ) + มุมปลายทางแบบสุ่ม
+      const extraSpins = 6 + Math.floor(Math.random() * 4);
+      const randomOffset = Math.random() * 2 * Math.PI;
+      const startRot = currentRotation;
+      const targetRot = startRot + extraSpins * 2 * Math.PI + randomOffset;
+      const duration = 4800 + Math.random() * 900; // 4.8 - 5.7 วินาที
+      const startTime = performance.now();
+
+      let lastTickIndex = getIndexAtPointer(startRot, segments.length);
+
+      function animate(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+
+        // Cubic Ease-Out เพื่อแรงเฉื่อยที่สมจริง
+        const easeOut = 1 - Math.pow(1 - progress, 3);
+        currentRotation = startRot + (targetRot - startRot) * easeOut;
+
+        drawWheel();
+
+        // ตรวจจับการผ่านหมุดเพื่อเล่นเสียงติ๊กและขยับลูกศร
+        const currentIndex = getIndexAtPointer(currentRotation, segments.length);
+        if (currentIndex !== lastTickIndex) {
+          lastTickIndex = currentIndex;
+          playTickSound();
+          triggerPointerBounce();
+        }
+
+        if (progress < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          // หยุดหมุนแล้ว!
+          isSpinning = false;
+          currentRotation = currentRotation % (2 * Math.PI);
+          drawWheel();
+          updateButtonsState();
+
+          const winningIdx = getIndexAtPointer(currentRotation, segments.length);
+          const winningSegment = segments[winningIdx];
+          handleSpinComplete(winningSegment);
+        }
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    function triggerPointerBounce() {
+      pointerEl.classList.remove('pointer-tick');
+      void pointerEl.offsetWidth; // บังคับ reflow
+      pointerEl.classList.add('pointer-tick');
+    }
+
+    // ==========================================
+    // 8. จัดการผลลัพธ์หลังหยุดหมุน
+    // ==========================================
+    function handleSpinComplete(segment) {
+      playWinSound();
+      launchConfetti();
+
+      const modal = document.getElementById('resultModal');
+      const emojiEl = document.getElementById('resultEmoji');
+      const subtitleEl = document.getElementById('resultSubtitle');
+      const titleEl = document.getElementById('resultTitle');
+      const colorBox = document.getElementById('resultColorBox');
+      const colorPill = document.getElementById('resultColorPill');
+      const prizeBox = document.getElementById('resultPrizeBox');
+      const actionsEl = document.getElementById('resultModalActions');
+
+      if (state.mode === 'color') {
+        pendingResult = {
+          person: state.selectedPerson,
+          color: segment.data
+        };
+
+        emojiEl.textContent = '🎁';
+        subtitleEl.textContent = 'ผลสุ่มสีของขวัญปีใหม่';
+        titleEl.textContent = pendingResult.person;
+
+        colorBox.classList.remove('hidden');
+        colorBox.classList.add('flex');
+        prizeBox.classList.add('hidden');
+        prizeBox.classList.remove('flex');
+
+        colorPill.textContent = pendingResult.color.name;
+        colorPill.style.backgroundColor = pendingResult.color.hex;
+        colorPill.style.color = pendingResult.color.text;
+
+        actionsEl.innerHTML = `
+          <button onclick="respinCurrentPerson()" class="flex-1 py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm sm:text-base transition-colors">
+            🔄 หมุนใหม่ให้คนนี้
+          </button>
+          <button onclick="confirmColorResult()" class="flex-1 py-3 px-5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 font-bold text-sm sm:text-base shadow-lg transition-all">
+            ✅ ยืนยันผล
+          </button>
+        `;
+      } else {
+        // โหมดรางวัลใหญ่
+        const winnerName = segment.data;
+        const roundNum = state.prizeHistory.length + 1;
+        const timeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+
+        state.prizeHistory.unshift({
+          round: roundNum,
+          name: winnerName,
+          time: timeStr
+        });
+        saveState();
+        renderUI();
+
+        emojiEl.textContent = '🎊';
+        subtitleEl.textContent = `ผู้โชคดีรางวัลใหญ่ (รอบที่ ${roundNum})`;
+        titleEl.textContent = winnerName;
+
+        colorBox.classList.add('hidden');
+        colorBox.classList.remove('flex');
+        prizeBox.classList.remove('hidden');
+        prizeBox.classList.add('flex');
+
+        actionsEl.innerHTML = `
+          <button onclick="closeResultModal()" class="w-full py-3 px-6 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-bold text-base shadow-lg transition-all">
+            🎉 เยี่ยมไปเลย! ปิดหน้าต่าง
+          </button>
+        `;
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function confirmColorResult() {
+      if (!pendingResult) return;
+      state.assignments[pendingResult.person] = pendingResult.color;
+      pendingResult = null;
+      ensureValidSelectedPerson();
+      saveState();
+      closeResultModal();
+      renderUI();
+      showToast('บันทึกผลเรียบร้อยแล้ว!', 'success');
+    }
+
+    function respinCurrentPerson() {
+      pendingResult = null;
+      closeResultModal();
+      setTimeout(() => startSpin(), 250);
+    }
+
+    function closeResultModal() {
+      const modal = document.getElementById('resultModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // ==========================================
+    // 9. การสลับโหมด & อัปเดต UI ทั้งหมด
+    // ==========================================
+    function switchMode(newMode) {
+      if (isSpinning) return;
+      state.mode = newMode;
+      currentRotation = 0;
+      saveState();
+      renderUI();
+    }
+
+    function selectPerson(name) {
+      if (isSpinning) return;
+      if (state.assignments[name]) {
+        showToast(`${name} ได้รับสีแล้ว (กดปุ่มล้างหากต้องการสุ่มใหม่)`, 'info');
+        return;
+      }
+      state.selectedPerson = name;
+      saveState();
+      renderUI();
+    }
+
+    function clearSingleAssignment(name, event) {
+      event.stopPropagation();
+      if (isSpinning) return;
+      delete state.assignments[name];
+      state.selectedPerson = name;
+      saveState();
+      renderUI();
+      showToast(`ล้างสีของ ${name} แล้ว พร้อมสุ่มใหม่`, 'info');
+    }
+
+    function toggleRemoveWinner() {
+      const checkbox = document.getElementById('removeWinnerToggle');
+      state.removeWinnerOnNext = checkbox.checked;
+      saveState();
+      renderUI();
+    }
+
+    function renderUI() {
+      // 1. สไตล์แท็บโหมด
+      const tabColorBtn = document.getElementById('tabColorBtn');
+      const tabPrizeBtn = document.getElementById('tabPrizeBtn');
+      const colorTurnBanner = document.getElementById('colorTurnBanner');
+      const prizeTurnBanner = document.getElementById('prizeTurnBanner');
+      const colorSidePanel = document.getElementById('colorSidePanel');
+      const prizeSidePanel = document.getElementById('prizeSidePanel');
+
+      if (state.mode === 'color') {
+        tabColorBtn.className = 'px-4 py-2.5 rounded-xl font-display font-semibold text-sm sm:text-base transition-all duration-200 flex items-center gap-2 bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-md';
+        tabPrizeBtn.className = 'px-4 py-2.5 rounded-xl font-display font-semibold text-sm sm:text-base transition-all duration-200 flex items-center gap-2 text-slate-300 hover:text-white hover:bg-slate-800/60';
+
+        colorTurnBanner.classList.remove('hidden');
+        colorTurnBanner.classList.add('flex');
+        prizeTurnBanner.classList.add('hidden');
+        prizeTurnBanner.classList.remove('flex');
+
+        colorSidePanel.classList.remove('hidden');
+        colorSidePanel.classList.add('flex');
+        prizeSidePanel.classList.add('hidden');
+        prizeSidePanel.classList.remove('flex');
+      } else {
+        tabPrizeBtn.className = 'px-4 py-2.5 rounded-xl font-display font-semibold text-sm sm:text-base transition-all duration-200 flex items-center gap-2 bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-md';
+        tabColorBtn.className = 'px-4 py-2.5 rounded-xl font-display font-semibold text-sm sm:text-base transition-all duration-200 flex items-center gap-2 text-slate-300 hover:text-white hover:bg-slate-800/60';
+
+        prizeTurnBanner.classList.remove('hidden');
+        prizeTurnBanner.classList.add('flex');
+        colorTurnBanner.classList.add('hidden');
+        colorTurnBanner.classList.remove('flex');
+
+        prizeSidePanel.classList.remove('hidden');
+        prizeSidePanel.classList.add('flex');
+        colorSidePanel.classList.add('hidden');
+        colorSidePanel.classList.remove('flex');
+      }
+
+      // 2. อัปเดตข้อมูลโหมดสี
+      const segments = getWheelSegments();
+      const assignedCount = Object.keys(state.assignments).length;
+      document.getElementById('assignedCountBadge').textContent = `${assignedCount} / ${PARTICIPANTS.length} คน`;
+      document.getElementById('currentPersonName').textContent = state.selectedPerson ? state.selectedPerson : 'ครบทุกคนแล้ว! 🎉';
+      document.getElementById('remainingColorsText').textContent = `เหลือสีในวงล้อ ${ALL_COLORS.length - assignedCount} จาก ${ALL_COLORS.length} สี`;
+
+      // วาดรายการผู้เข้าร่วม 9 คน
+      const listEl = document.getElementById('participantsList');
+      listEl.innerHTML = PARTICIPANTS.map((name, idx) => {
+        const assigned = state.assignments[name];
+        const isCurrent = state.mode === 'color' && state.selectedPerson === name && !assigned;
+
+        return `
+          <div onclick="selectPerson('${name}')" class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border transition-all cursor-pointer ${
+            isCurrent
+              ? 'bg-amber-400/15 border-amber-400 shadow-[0_0_15px_rgba(251,191,36,0.18)]'
+              : assigned
+                ? 'bg-slate-900/50 border-slate-800 hover:border-slate-700'
+                : 'bg-slate-900/30 border-slate-800/80 hover:border-slate-600'
+          }">
+            <div class="flex items-center gap-3">
+              <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                isCurrent ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+              }">${idx + 1}</span>
+              <span class="font-display font-semibold text-base ${isCurrent ? 'text-amber-300' : 'text-white'}">
+                ${name}
+              </span>
+              ${isCurrent ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-medium">คิวปัจจุบัน</span>' : ''}
+            </div>
+
+            <div class="flex items-center gap-2">
+              ${
+                assigned
+                  ? `<span class="px-3 py-1 rounded-xl text-xs sm:text-sm font-bold shadow-sm border border-white/20" style="background-color: ${assigned.hex}; color: ${assigned.text};">
+                      ${assigned.name}
+                    </span>
+                    <button onclick="clearSingleAssignment('${name}', event)" title="ล้างสีเพื่อสุ่มใหม่" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition-colors text-xs">
+                      ✕
+                    </button>`
+                  : `<span class="text-xs text-slate-500 italic">รอสุ่ม...</span>`
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 3. อัปเดตข้อมูลโหมดรางวัลใหญ่
+      document.getElementById('removeWinnerToggle').checked = state.removeWinnerOnNext;
+      document.getElementById('prizeCountBadge').textContent = `${state.prizeHistory.length} รอบ`;
+      document.getElementById('remainingPrizePeopleText').textContent = `ผู้มีสิทธิ์ลุ้น ${segments.length} คน`;
+
+      const historyEl = document.getElementById('prizeHistoryList');
+      if (state.prizeHistory.length === 0) {
+        historyEl.innerHTML = `
+          <div class="text-center py-8 px-4 rounded-2xl bg-slate-900/40 border border-dashed border-slate-700 text-slate-400 text-sm">
+            ยังไม่มีประวัติการสุ่มรางวัลใหญ่<br>กดปุ่มหมุนวงล้อเพื่อลุ้นรับ 450 บาทเลย!
+          </div>
+        `;
+      } else {
+        historyEl.innerHTML = state.prizeHistory.map(item => `
+          <div class="flex items-center justify-between px-4 py-3 rounded-2xl bg-gradient-to-r from-amber-500/15 to-slate-900/80 border border-amber-400/30">
+            <div class="flex items-center gap-3">
+              <span class="text-xl">🏆</span>
+              <div>
+                <div class="font-display font-bold text-base text-amber-300">${item.name}</div>
+                <div class="text-xs text-slate-400">รอบที่ ${item.round} • เวลา ${item.time} น.</div>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-200 text-xs font-semibold">450฿</span>
+          </div>
+        `).join('');
+      }
+
+      updateSoundUI();
+      updateButtonsState();
+      drawWheel();
+    }
+
+    function updateButtonsState() {
+      const segments = getWheelSegments();
+      const canSpin = !isSpinning && segments.length > 0 && (state.mode === 'prize' || Boolean(state.selectedPerson));
+      const mainBtn = document.getElementById('mainSpinBtn');
+      const centerBtn = document.getElementById('centerSpinBtn');
+
+      mainBtn.disabled = !canSpin;
+      centerBtn.disabled = !canSpin;
+
+      if (isSpinning) {
+        mainBtn.textContent = '🌀 กำลังหมุน... ลุ้นๆ!';
+      } else if (segments.length === 0) {
+        mainBtn.textContent = state.mode === 'color' ? '✅ สุ่มครบทั้ง 9 คนแล้ว' : '✅ สุ่มครบทุกคนแล้ว';
+      } else {
+        mainBtn.textContent = state.mode === 'color'
+          ? `🎡 หมุนสุ่มสีให้ "${state.selectedPerson}"`
+          : '🏆 หมุนสุ่มรางวัลใหญ่ 450฿!';
+      }
+    }
+
+    // ==========================================
+    // 10. ฟีเจอร์เสริม: สุ่มทันที / คัดลอก / รีเซ็ต
+    // ==========================================
+    function openConfirmModal(type) {
+      if (isSpinning) return;
+      confirmActionType = type;
+
+      const modal = document.getElementById('confirmModal');
+      const iconEl = document.getElementById('confirmIcon');
+      const titleEl = document.getElementById('confirmTitle');
+      const msgEl = document.getElementById('confirmMessage');
+      const okBtn = document.getElementById('confirmOkBtn');
+
+      if (type === 'autoAssign') {
+        const remaining = PARTICIPANTS.filter(p => !state.assignments[p]);
+        if (remaining.length === 0) {
+          showToast('จับคู่สีครบทั้ง 9 คนแล้ว!', 'info');
+          return;
+        }
+        iconEl.textContent = '⚡';
+        titleEl.textContent = 'สุ่มจับคู่ทั้งหมดทันที?';
+        msgEl.textContent = `ระบบจะสุ่มสีที่เหลือให้ผู้เข้าร่วมอีก ${remaining.length} คนโดยไม่ซ้ำสีทันที`;
+        okBtn.className = 'flex-1 py-2.5 px-4 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-sm transition-colors';
+      } else if (type === 'resetColor') {
+        iconEl.textContent = '🔄';
+        titleEl.textContent = 'รีเซ็ตผลสุ่มสีทั้งหมด?';
+        msgEl.textContent = 'ผลจับคู่สีของทั้ง 9 คนจะถูกล้างออกเพื่อเริ่มหมุนใหม่ตั้งแต่ต้น';
+        okBtn.className = 'flex-1 py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm transition-colors';
+      } else if (type === 'resetPrize') {
+        iconEl.textContent = '🗑️';
+        titleEl.textContent = 'ล้างประวัติรางวัลใหญ่?';
+        msgEl.textContent = 'ประวัติผู้โชคดีรางวัลใหญ่ทั้งหมดจะถูกล้างออก';
+        okBtn.className = 'flex-1 py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm transition-colors';
+      }
+
+      okBtn.onclick = executeConfirmAction;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirmModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      confirmActionType = null;
+    }
+
+    function executeConfirmAction() {
+      if (confirmActionType === 'autoAssign') {
+        const unassigned = PARTICIPANTS.filter(p => !state.assignments[p]);
+        const usedIds = Object.values(state.assignments).map(c => c.id);
+        const availableColors = ALL_COLORS.filter(c => !usedIds.includes(c.id));
+
+        // Fisher-Yates shuffle
+        for (let i = availableColors.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [availableColors[i], availableColors[j]] = [availableColors[j], availableColors[i]];
+        }
+
+        unassigned.forEach((person, idx) => {
+          state.assignments[person] = availableColors[idx];
+        });
+
+        ensureValidSelectedPerson();
+        saveState();
+        renderUI();
+        playWinSound();
+        launchConfetti();
+        showToast('สุ่มจับคู่ครบทั้ง 9 คนเรียบร้อย! 🎉', 'success');
+      } else if (confirmActionType === 'resetColor') {
+        state.assignments = {};
+        state.selectedPerson = PARTICIPANTS[0];
+        currentRotation = 0;
+        saveState();
+        renderUI();
+        showToast('รีเซ็ตผลสุ่มสีทั้งหมดแล้ว', 'info');
+      } else if (confirmActionType === 'resetPrize') {
+        state.prizeHistory = [];
+        currentRotation = 0;
+        saveState();
+        renderUI();
+        showToast('ล้างประวัติรางวัลใหญ่แล้ว', 'info');
+      }
+
+      closeConfirmModal();
+    }
+
+    // คัดลอกผลเป็น Tab-separated (วางลง Google Sheet ได้ทันที)
+    function copyToGoogleSheet() {
+      const lines = PARTICIPANTS.map(name => {
+        const colorName = state.assignments[name] ? state.assignments[name].name : 'ยังไม่ได้สุ่ม';
+        return `${name}\t${colorName}`;
+      });
+      const tsvText = lines.join('\n');
+
+      // ใช้ document.execCommand('copy') เพื่อความเข้ากันได้สูงสุดใน iFrame
+      const textarea = document.createElement('textarea');
+      textarea.value = tsvText;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+
+      try {
+        document.execCommand('copy');
+        showToast('คัดลอกผลแล้ว! นำไปกดวาง (Ctrl+V) ใน Google Sheet ได้เลย', 'success');
+      } catch (err) {
+        showToast('ไม่สามารถคัดลอกได้ กรุณาลองใหม่อีกครั้ง', 'error');
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+
+    // ==========================================
+    // 11. Toast Notification
+    // ==========================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+
+      const colors = {
+        success: 'bg-emerald-500/95 text-slate-950 border-emerald-300',
+        error: 'bg-rose-500/95 text-white border-rose-300',
+        info: 'bg-slate-800/95 text-amber-200 border-amber-400/40'
+      };
+
+      toast.className = `px-4 py-3 rounded-2xl border shadow-xl font-medium text-sm flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // ==========================================
+    // 12. เอฟเฟกต์พลุกระดาษ (Confetti Canvas)
+    // ==========================================
+    const confettiCanvas = document.getElementById('confettiCanvas');
+    const cCtx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+    let confettiAnimId = null;
+
+    function resizeConfetti() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+
+    function launchConfetti() {
+      resizeConfetti();
+      const colors = ['#FBBF24', '#EF4444', '#22C55E', '#38BDF8', '#A855F7', '#EC4899', '#F97316', '#FFFFFF'];
+
+      for (let i = 0; i < 130; i++) {
+        confettiParticles.push({
+          x: window.innerWidth * (0.2 + Math.random() * 0.6),
+          y: window.innerHeight * 0.35 + (Math.random() - 0.5) * 100,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -Math.random() * 14 - 4,
+          size: Math.random() * 8 + 5,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rotation: Math.random() * 360,
+          rotSpeed: (Math.random() - 0.5) * 12,
+          gravity: 0.32,
+          opacity: 1
+        });
+      }
+
+      if (!confettiAnimId) {
+        animateConfetti();
+      }
+    }
+
+    function animateConfetti() {
+      cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+      for (let i = confettiParticles.length - 1; i >= 0; i--) {
+        const p = confettiParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += p.gravity;
+        p.vx *= 0.99;
+        p.rotation += p.rotSpeed;
+        p.opacity -= 0.008;
+
+        if (p.opacity <= 0 || p.y > confettiCanvas.height + 20) {
+          confettiParticles.splice(i, 1);
+          continue;
+        }
+
+        cCtx.save();
+        cCtx.globalAlpha = Math.max(0, p.opacity);
+        cCtx.translate(p.x, p.y);
+        cCtx.rotate((p.rotation * Math.PI) / 180);
+        cCtx.fillStyle = p.color;
+        cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        cCtx.restore();
+      }
+
+      if (confettiParticles.length > 0) {
+        confettiAnimId = requestAnimationFrame(animateConfetti);
+      } else {
+        confettiAnimId = null;
+        cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+
+    // ==========================================
+    // 13. เริ่มต้นการทำงานเมื่อโหลดหน้าเว็บ
+    // ==========================================
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      resizeConfetti();
+    });
+
+    window.onload = function () {
+      loadState();
+      resizeConfetti();
+      renderUI();
+      resizeCanvas();
+    };
+  </script>
+</body>
+</html>
