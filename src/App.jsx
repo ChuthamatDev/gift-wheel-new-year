@@ -664,25 +664,31 @@ export function App() {
               className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
                 syncStatus === 'cloud'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : syncStatus === 'connecting'
-                    ? 'bg-zinc-100 border-zinc-200 text-zinc-600'
-                    : 'bg-amber-50 border-amber-200 text-amber-800'
+                  : syncStatus === 'error'
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : syncStatus === 'connecting'
+                      ? 'bg-zinc-100 border-zinc-200 text-zinc-600'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
               }`}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   syncStatus === 'cloud'
                     ? 'bg-emerald-600'
-                    : syncStatus === 'connecting'
-                      ? 'bg-zinc-400'
-                      : 'bg-amber-500'
+                    : syncStatus === 'error'
+                      ? 'bg-red-600'
+                      : syncStatus === 'connecting'
+                        ? 'bg-zinc-400'
+                        : 'bg-amber-500'
                 }`}
               />
               {syncStatus === 'cloud'
-                ? 'ซิงค์ออนไลน์ทุกคน'
-                : syncStatus === 'connecting'
-                  ? 'กำลังซิงค์...'
-                  : 'โหมดเครื่องนี้'}
+                ? 'ซิงค์เรียลไทม์ทุกคน'
+                : syncStatus === 'error'
+                  ? 'เชื่อม Supabase ไม่สำเร็จ'
+                  : syncStatus === 'connecting'
+                    ? 'กำลังเชื่อมต่อ...'
+                    : 'โหมดเครื่องนี้'}
             </span>
           </div>
 

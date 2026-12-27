@@ -9,9 +9,14 @@ import {
   STORAGE_KEY,
 } from '../constants/gameData';
 import { pickEliminationRoast } from '../constants/roastMessages';
+import {
+  isSupabaseConfigured,
+  supabase,
+  WHEEL_ROOM_ID,
+  WHEEL_TABLE,
+} from '../lib/supabaseClient';
 
-const API_ENDPOINT = '/api/state';
-const POLL_INTERVAL_MS = 2500;
+const BACKUP_POLL_MS = 5000;
 
 const DEFAULT_SHARED_STATE = {
   participants: DEFAULT_PARTICIPANTS,
@@ -81,33 +86,38 @@ function readTabIdentity(participants) {
   return null;
 }
 
-async function parseJsonSafe(response) {
-  const ct = response.headers.get('content-type') || '';
-  if (!ct.includes('application/json')) return null;
-  try {
-    return await response.json();
-  } catch {
-    return null;
-  }
+function formatThaiTime() {
+  return new Date().toLocaleTimeString('th-TH', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Bangkok',
+  });
 }
 
 export function useSyncedWheelState() {
-  const [sharedState, setSharedState] = useState(readLocalSharedState);
-  const [myIdentity, setMyIdentityState] = useState(() =>
-    readTabIdentity(readLocalSharedState().participants)
+  // When Supabase is configured, start clean and hydrate directly from Supabase (no stale localStorage ghost data)
+  const [sharedState, setSharedState] = useState(() =>
+    isSupabaseConfigured ? DEFAULT_SHARED_STATE : readLocalSharedState()
   );
-  const [syncStatus, setSyncStatus] = useState('connecting'); // 'connecting' | 'cloud' | 'local'
+  const [myIdentity, setMyIdentityState] = useState(() =>
+    readTabIdentity(
+      (isSupabaseConfigured ? DEFAULT_SHARED_STATE : readLocalSharedState())
+        .participants
+    )
+  );
+  const [syncStatus, setSyncStatus] = useState(() =>
+    isSupabaseConfigured ? 'connecting' : 'local'
+  ); // 'connecting' | 'cloud' | 'local' | 'error'
 
   const channelRef = useRef(null);
-  const cloudAvailableRef = useRef(null); // null (unknown) | true | false
-  const mutationVersionRef = useRef(0);
   const sharedStateRef = useRef(sharedState);
+  const mutationVersionRef = useRef(0);
 
   useEffect(() => {
     sharedStateRef.current = sharedState;
   }, [sharedState]);
 
-  const broadcastSync = useCallback((nextState) => {
+  const broadcastLocalSync = useCallback((nextState) => {
     try {
       if (channelRef.current) {
         channelRef.current.postMessage({
@@ -116,76 +126,110 @@ export function useSyncedWheelState() {
         });
       }
     } catch {
-      // Ignore BroadcastChannel errors
+      // Ignore
     }
   }, []);
 
-  const cacheLocally = useCallback(
+  const applyAndCacheState = useCallback(
     (nextState) => {
       const normalized = normalizeSharedState(nextState);
+      setSharedState(normalized);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
       } catch {
-        // Ignore storage quota errors
+        // Ignore
       }
-      setSharedState(normalized);
-      broadcastSync(normalized);
+      broadcastLocalSync(normalized);
+      return normalized;
     },
-    [broadcastSync]
+    [broadcastLocalSync]
   );
 
-  // Pull authoritative state from Upstash Redis via /api/state
-  const fetchCloudState = useCallback(async () => {
-    const requestVersion = mutationVersionRef.current;
-    try {
-      const res = await fetch(`${API_ENDPOINT}?t=${Date.now()}`, {
-        method: 'GET',
-        cache: 'no-store',
-      });
-      const data = await parseJsonSafe(res);
+  // Read authoritative state from Supabase (creates initial row if missing)
+  const fetchSupabaseState = useCallback(async () => {
+    if (!supabase) return null;
+    const reqVersion = mutationVersionRef.current;
 
-      if (res.ok && data?.ok && data.storage === 'redis' && data.state) {
-        cloudAvailableRef.current = true;
-        setSyncStatus('cloud');
-        // Ignore stale GET if a mutation ran while this GET was in flight
-        if (requestVersion === mutationVersionRef.current) {
-          cacheLocally(data.state);
-        }
-        return true;
-      }
+    const { data, error } = await supabase
+      .from(WHEEL_TABLE)
+      .select('state')
+      .eq('id', WHEEL_ROOM_ID)
+      .maybeSingle();
 
-      if (res.status === 404 || res.status === 503 || !data) {
-        cloudAvailableRef.current = false;
-        setSyncStatus('local');
-        return false;
-      }
-    } catch {
-      if (cloudAvailableRef.current === null) {
-        cloudAvailableRef.current = false;
-        setSyncStatus('local');
-      }
+    if (error) {
+      console.error('[Supabase] Failed to fetch wheel_state:', error);
+      setSyncStatus('error');
+      return null;
     }
-    return false;
-  }, [cacheLocally]);
 
-  // Initial load + polling + focus/visibility sync + same-browser storage/BroadcastChannel sync
+    if (!data) {
+      // Seed initial room row cleanly
+      const { data: inserted, error: insertError } = await supabase
+        .from(WHEEL_TABLE)
+        .upsert(
+          {
+            id: WHEEL_ROOM_ID,
+            state: DEFAULT_SHARED_STATE,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        )
+        .select('state')
+        .single();
+
+      if (insertError) {
+        console.error('[Supabase] Failed to seed wheel_state:', insertError);
+        setSyncStatus('error');
+        return null;
+      }
+
+      setSyncStatus('cloud');
+      if (reqVersion === mutationVersionRef.current && inserted?.state) {
+        return applyAndCacheState(inserted.state);
+      }
+      return normalizeSharedState(inserted?.state);
+    }
+
+    setSyncStatus('cloud');
+    const normalized = normalizeSharedState(data.state);
+    if (reqVersion === mutationVersionRef.current) {
+      applyAndCacheState(normalized);
+    }
+    return normalized;
+  }, [applyAndCacheState]);
+
+  // Write authoritative state to Supabase
+  const writeSupabaseState = useCallback(
+    async (nextState) => {
+      if (!supabase) return { ok: false, reason: 'not_configured' };
+      const normalized = normalizeSharedState(nextState);
+      const { error } = await supabase.from(WHEEL_TABLE).upsert(
+        {
+          id: WHEEL_ROOM_ID,
+          state: normalized,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
+
+      if (error) {
+        console.error('[Supabase] Failed to save wheel_state:', error);
+        setSyncStatus('error');
+        return { ok: false, reason: 'network_error' };
+      }
+
+      setSyncStatus('cloud');
+      applyAndCacheState(normalized);
+      return { ok: true, state: normalized };
+    },
+    [applyAndCacheState]
+  );
+
+  // Subscribe to Supabase Realtime + backup polling + focus refetch + local tab BroadcastChannel
   useEffect(() => {
     let active = true;
-
-    fetchCloudState();
-
-    const pollTimer = setInterval(() => {
-      if (!active) return;
-      if (document.visibilityState !== 'visible') return;
-      if (cloudAvailableRef.current === false) return;
-      fetchCloudState();
-    }, POLL_INTERVAL_MS);
-
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible' && cloudAvailableRef.current !== false) {
-        fetchCloudState();
-      }
-    };
+    let realtimeChannel = null;
+    let backupTimer = null;
 
     if (typeof BroadcastChannel !== 'undefined') {
       channelRef.current = new BroadcastChannel(CHANNEL_NAME);
@@ -197,29 +241,74 @@ export function useSyncedWheelState() {
     }
 
     const handleStorage = (event) => {
-      if (event.key === STORAGE_KEY) {
+      if (!isSupabaseConfigured && event.key === STORAGE_KEY) {
         setSharedState(readLocalSharedState());
       }
     };
-
     window.addEventListener('storage', handleStorage);
-    window.addEventListener('focus', handleVisibilityOrFocus);
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible' && supabase) {
+        fetchSupabaseState();
+      }
+    };
+
+    if (supabase) {
+      fetchSupabaseState();
+
+      realtimeChannel = supabase
+        .channel(`wheel_state:${WHEEL_ROOM_ID}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: WHEEL_TABLE,
+            filter: `id=eq.${WHEEL_ROOM_ID}`,
+          },
+          (payload) => {
+            if (!active) return;
+            const incoming = payload.new?.state;
+            if (incoming) {
+              setSyncStatus('cloud');
+              applyAndCacheState(incoming);
+            }
+          }
+        )
+        .subscribe((status) => {
+          if (!active) return;
+          if (status === 'SUBSCRIBED') {
+            setSyncStatus('cloud');
+          }
+        });
+
+      // Lightweight backup sync for mobile browsers that suspend WebSockets in background
+      backupTimer = setInterval(() => {
+        if (!active || document.visibilityState !== 'visible') return;
+        fetchSupabaseState();
+      }, BACKUP_POLL_MS);
+
+      window.addEventListener('focus', handleVisibilityOrFocus);
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    }
 
     return () => {
       active = false;
-      clearInterval(pollTimer);
+      if (backupTimer) clearInterval(backupTimer);
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      if (realtimeChannel && supabase) {
+        supabase.removeChannel(realtimeChannel);
+      }
       if (channelRef.current) {
         channelRef.current.close();
         channelRef.current = null;
       }
     };
-  }, [fetchCloudState]);
+  }, [fetchSupabaseState, applyAndCacheState]);
 
-  // Clear tab identity if that participant was deleted on any device
+  // Re-validate tab identity whenever participants list updates from Supabase
   useEffect(() => {
     if (myIdentity && !sharedState.participants.includes(myIdentity)) {
       try {
@@ -228,6 +317,14 @@ export function useSyncedWheelState() {
         // Ignore
       }
       setMyIdentityState(null);
+    }
+  }, [myIdentity, sharedState.participants]);
+
+  // Restore saved tab identity once Supabase finishes loading custom participants
+  useEffect(() => {
+    if (!myIdentity) {
+      const saved = readTabIdentity(sharedState.participants);
+      if (saved) setMyIdentityState(saved);
     }
   }, [myIdentity, sharedState.participants]);
 
@@ -252,105 +349,86 @@ export function useSyncedWheelState() {
     [sharedState.participants]
   );
 
-  // Helper to send atomic action to /api/state when cloud is enabled
-  const postCloudAction = useCallback(
-    async (payload) => {
-      if (cloudAvailableRef.current === false) return null;
-      mutationVersionRef.current += 1;
-      try {
-        const res = await fetch(API_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const data = await parseJsonSafe(res);
-        if (res.ok && data) {
-          cloudAvailableRef.current = true;
-          setSyncStatus('cloud');
-          if (data.state) {
-            cacheLocally(data.state);
-          }
-          return data;
-        }
-        if (res.status === 404 || res.status === 503 || !data) {
-          cloudAvailableRef.current = false;
-          setSyncStatus('local');
-          return null;
-        }
-        return { ok: false, reason: 'server_error' };
-      } catch {
-        if (cloudAvailableRef.current === true) {
-          return { ok: false, reason: 'network_error' };
-        }
-        cloudAvailableRef.current = false;
-        setSyncStatus('local');
-        return null;
-      }
-    },
-    [cacheLocally]
-  );
+  // Reads the freshest state (from Supabase if configured, else localStorage) before mutating
+  const readLatestBeforeMutate = useCallback(async () => {
+    if (!supabase) return readLocalSharedState();
+    const { data, error } = await supabase
+      .from(WHEEL_TABLE)
+      .select('state')
+      .eq('id', WHEEL_ROOM_ID)
+      .maybeSingle();
+
+    if (error) {
+      console.error('[Supabase] Pre-mutate read failed:', error);
+      return null;
+    }
+    return data?.state ? normalizeSharedState(data.state) : DEFAULT_SHARED_STATE;
+  }, []);
 
   const addParticipant = useCallback(
     async (rawName) => {
       const name = rawName.trim();
       if (!name) return { ok: false, reason: 'empty' };
 
-      const cloudRes = await postCloudAction({ action: 'addParticipant', name });
-      if (cloudRes !== null) return cloudRes;
+      mutationVersionRef.current += 1;
+      const latest = await readLatestBeforeMutate();
+      if (!latest) return { ok: false, reason: 'network_error' };
 
-      // Local fallback
-      const latest = readLocalSharedState();
       if (latest.prizeEliminated.length > 0 || latest.prizeWinner) {
-        setSharedState(latest);
+        applyAndCacheState(latest);
         return { ok: false, reason: 'prize_started' };
       }
       if (latest.participants.includes(name)) {
+        applyAndCacheState(latest);
         return { ok: false, reason: 'duplicate' };
       }
-      cacheLocally({
+
+      const nextState = {
         ...latest,
         participants: [...latest.participants, name],
-      });
+      };
+
+      if (supabase) {
+        const res = await writeSupabaseState(nextState);
+        return res.ok ? { ok: true, name } : res;
+      }
+
+      applyAndCacheState(nextState);
       return { ok: true, name };
     },
-    [postCloudAction, cacheLocally]
+    [readLatestBeforeMutate, applyAndCacheState, writeSupabaseState]
   );
 
   const removeParticipant = useCallback(
     async (name) => {
-      const cloudRes = await postCloudAction({
-        action: 'removeParticipant',
-        name,
-      });
-      if (cloudRes !== null) {
-        if (cloudRes.ok && myIdentity === name) {
-          try {
-            sessionStorage.removeItem(SESSION_IDENTITY_KEY);
-          } catch {
-            // Ignore
-          }
-          setMyIdentityState(null);
-        }
-        return cloudRes;
-      }
+      mutationVersionRef.current += 1;
+      const latest = await readLatestBeforeMutate();
+      if (!latest) return { ok: false, reason: 'network_error' };
 
-      // Local fallback
-      const latest = readLocalSharedState();
       if (latest.prizeEliminated.length > 0 || latest.prizeWinner) {
-        setSharedState(latest);
+        applyAndCacheState(latest);
         return { ok: false, reason: 'prize_started' };
       }
       if (latest.participants.length <= 2) {
-        setSharedState(latest);
+        applyAndCacheState(latest);
         return { ok: false, reason: 'min_participants' };
       }
+
       const nextAssignments = { ...latest.assignments };
       delete nextAssignments[name];
-      cacheLocally({
+      const nextState = {
         ...latest,
         participants: latest.participants.filter((p) => p !== name),
         assignments: nextAssignments,
-      });
+      };
+
+      if (supabase) {
+        const res = await writeSupabaseState(nextState);
+        if (!res.ok) return res;
+      } else {
+        applyAndCacheState(nextState);
+      }
+
       if (myIdentity === name) {
         try {
           sessionStorage.removeItem(SESSION_IDENTITY_KEY);
@@ -361,26 +439,21 @@ export function useSyncedWheelState() {
       }
       return { ok: true };
     },
-    [postCloudAction, cacheLocally, myIdentity]
+    [readLatestBeforeMutate, applyAndCacheState, writeSupabaseState, myIdentity]
   );
 
   const commitColorAssignment = useCallback(
     async (person, preferredColor) => {
-      const cloudRes = await postCloudAction({
-        action: 'commitColor',
-        person,
-        preferredColor,
-      });
-      if (cloudRes !== null) return cloudRes;
+      mutationVersionRef.current += 1;
+      const latest = await readLatestBeforeMutate();
+      if (!latest) return { ok: false, reason: 'network_error' };
 
-      // Local fallback
-      const latest = readLocalSharedState();
       if (!latest.participants.includes(person)) {
-        setSharedState(latest);
+        applyAndCacheState(latest);
         return { ok: false, reason: 'removed_participant' };
       }
       if (latest.assignments[person]) {
-        setSharedState(latest);
+        applyAndCacheState(latest);
         return {
           ok: false,
           reason: 'already_spun',
@@ -395,42 +468,47 @@ export function useSyncedWheelState() {
         matchedPreferred ||
         available[Math.floor(Math.random() * available.length)];
 
-      cacheLocally({
+      const nextState = {
         ...latest,
         assignments: {
           ...latest.assignments,
           [person]: finalColor,
         },
-      });
+      };
+
+      if (supabase) {
+        const res = await writeSupabaseState(nextState);
+        if (!res.ok) return res;
+      } else {
+        applyAndCacheState(nextState);
+      }
+
       return { ok: true, assignedColor: finalColor };
     },
-    [postCloudAction, cacheLocally]
+    [readLatestBeforeMutate, applyAndCacheState, writeSupabaseState]
   );
 
   const eliminatePrizeParticipant = useCallback(
     async (eliminatedName) => {
-      const cloudRes = await postCloudAction({
-        action: 'eliminatePrize',
-        eliminatedName,
-      });
-      if (cloudRes !== null) return cloudRes;
+      mutationVersionRef.current += 1;
+      const latest = await readLatestBeforeMutate();
+      if (!latest) return { ok: false, reason: 'network_error' };
 
-      // Local fallback
-      const latest = readLocalSharedState();
       if (latest.prizeWinner) {
-        setSharedState(latest);
+        applyAndCacheState(latest);
         return { ok: false, reason: 'already_finished' };
       }
+
       const eliminatedNames = new Set(latest.prizeEliminated.map((e) => e.name));
       const survivorsBefore = latest.participants.filter(
         (p) => !eliminatedNames.has(p)
       );
       if (survivorsBefore.length <= 1) {
-        setSharedState(latest);
+        applyAndCacheState(latest);
         return { ok: false, reason: 'already_finished' };
       }
       if (!survivorsBefore.includes(eliminatedName)) {
-        setSharedState(latest);
+        applyAndCacheState(latest);
         return { ok: false, reason: 'already_eliminated' };
       }
 
@@ -445,10 +523,7 @@ export function useSyncedWheelState() {
         isLastElimination,
         usedTitles,
       });
-      const time = new Date().toLocaleTimeString('th-TH', {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+      const time = formatThaiTime();
       const entry = {
         round,
         name: eliminatedName,
@@ -461,11 +536,19 @@ export function useSyncedWheelState() {
         ? { name: survivorsAfter[0], time }
         : null;
 
-      cacheLocally({
+      const nextState = {
         ...latest,
         prizeEliminated: [entry, ...latest.prizeEliminated],
         prizeWinner: finalWinner,
-      });
+      };
+
+      if (supabase) {
+        const res = await writeSupabaseState(nextState);
+        if (!res.ok) return res;
+      } else {
+        applyAndCacheState(nextState);
+      }
+
       return {
         ok: true,
         entry,
@@ -473,28 +556,33 @@ export function useSyncedWheelState() {
         survivorsLeft: survivorsAfter.length,
       };
     },
-    [postCloudAction, cacheLocally]
+    [readLatestBeforeMutate, applyAndCacheState, writeSupabaseState]
   );
 
   const incrementHostRev = useCallback(async () => {
-    // Optimistic UI bump so revving feels instantaneous
+    mutationVersionRef.current += 1;
+    // Optimistic bump for snappy UX
     setSharedState((prev) => ({
       ...prev,
       hostRevCount: (prev.hostRevCount || 0) + 1,
     }));
 
-    const cloudRes = await postCloudAction({ action: 'revHost' });
-    if (cloudRes !== null) return cloudRes.hostRevCount ?? sharedStateRef.current.hostRevCount;
+    const latest = await readLatestBeforeMutate();
+    if (!latest) return sharedStateRef.current.hostRevCount;
 
-    // Local fallback
-    const latest = readLocalSharedState();
     const nextCount = (latest.hostRevCount || 0) + 1;
-    cacheLocally({
+    const nextState = {
       ...latest,
       hostRevCount: nextCount,
-    });
+    };
+
+    if (supabase) {
+      await writeSupabaseState(nextState);
+    } else {
+      applyAndCacheState(nextState);
+    }
     return nextCount;
-  }, [postCloudAction, cacheLocally]);
+  }, [readLatestBeforeMutate, applyAndCacheState, writeSupabaseState]);
 
   const canPersonSpinColor = useCallback((person) => {
     if (!person) return false;
