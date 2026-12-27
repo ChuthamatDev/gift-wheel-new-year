@@ -1,3 +1,130 @@
-# gift-wheel-new-year
+# 🎡 Gift Wheel New Year — วงล้อสุ่มสี & รางวัลใหญ่พิเศษ
 
-วงล้อสุ่มสี & รางวัลใหญ่ จับสลากของขวัญปีใหม่ (React.js + Vite + Tailwind CSS)
+เว็บแอปพลิเคชันสำหรับกิจกรรมจับสลากของขวัญปีใหม่แบบ **Full-Stack Realtime** ซิงค์ข้อมูลข้ามทุกเครื่องและทุกเบราว์เซอร์อัตโนมัติ (สถานที่จัดงาน: บ้านแปดอุ้ม ต.โดมประดิษฐ์ อ.น้ำยืน • เจ้าภาพโดย [@minari01_](https://www.instagram.com/minari01_/))
+
+- **Live Demo:** https://gift-wheel-new-year.vercel.app
+
+---
+
+## 🛠️ Full-Stack Tech Stack
+
+### Frontend
+| เทคโนโลยี | เวอร์ชัน / รายละเอียด | บทบาทการใช้งาน |
+| --- | --- | --- |
+| **React.js** | `v19.0.0` | พัฒนา UI แบบ Component-based พร้อม Custom Hooks |
+| **Vite** | `v6.2.0` | Build tool & Dev server (ES Modules) |
+| **Tailwind CSS** | `v4.0.9` (`@tailwindcss/vite`) | ออกแบบ Responsive UI สไตล์ Clean Editorial Light |
+| **HTML5 Canvas 2D API** | Native Browser API | วาดวงล้อสุ่ม 12 สี / คัดออก และแอนิเมชันพลุกระดาษ (Confetti) รองรับ DPR & `ResizeObserver` |
+| **Lucide React** | `v0.475.0` | ชุดไอคอนเวกเตอร์ในแอป |
+| **IBM Plex Sans Thai** | Google Fonts | ฟอนต์ภาษาไทย-อังกฤษทั้งหน้าเว็บและ Canvas |
+
+### Backend, Database & Realtime Sync
+| เทคโนโลยี | เวอร์ชัน / รายละเอียด | บทบาทการใช้งาน |
+| --- | --- | --- |
+| **Supabase** | `@supabase/supabase-js` `v2.121.0` | Backend-as-a-Service (BaaS) สำหรับเก็บข้อมูลกลางของทุกคน |
+| **PostgreSQL (JSONB)** | Supabase Postgres | ตาราง `public.wheel_state` เก็บรายชื่อ ผลสุ่มสี ผลคัดออก ผู้ชนะ และยอดเบิ้ลรถ |
+| **Supabase Realtime** | WebSocket (`postgres_changes`) | ซิงค์ข้อมูลอัปเดตข้ามทุกมือถือและทุกเบราว์เซอร์แบบเรียลไทม์ |
+| **Row Level Security (RLS)** | PostgreSQL Policies | กำหนดสิทธิ์การอ่าน/เพิ่ม/อัปเดตข้อมูลตาราง `wheel_state` |
+| **Web Storage & BroadcastChannel** | `sessionStorage`, `localStorage`, `BroadcastChannel` | เก็บตัวตนประจำแท็บ (`sessionStorage`), cache ข้อมูล และ fallback ออฟไลน์/ข้ามแท็บ |
+
+### Audio, Media & Social Preview
+| เทคโนโลยี | รายละเอียด | บทบาทการใช้งาน |
+| --- | --- | --- |
+| **Web Audio API** | Native Browser API | สังเคราะห์เสียงติ๊กวงล้อ, เสียงฉลองผู้ชนะ, เสียงทรอมโบนตกรอบ และเสียงเบิ้ลรถมอเตอร์ไซค์ |
+| **YouTube IFrame Player API** | Pre-cued Embed (`start=68`) | เล่นเพลง Official MV (*เด๋อ - โจอี้ ภูวศิษฐ์*) เริ่มที่วินาที `01:08` ทันทีเมื่อกดโปสเตอร์เจ้าภาพ |
+| **Open Graph & Twitter Card** | Meta Tags (`og:image`, `summary_large_image`) | แสดงรูปเจ้าภาพเป็น Thumbnail เมื่อแชร์ลิงก์ผ่าน LINE, Facebook, IG และ Discord |
+
+### DevOps & Deployment
+| เทคโนโลยี | รายละเอียด | บทบาทการใช้งาน |
+| --- | --- | --- |
+| **Vercel** | CI/CD Hosting | Deploy โปรดักชันอัตโนมัติจาก GitHub พร้อมจัดการ Environment Variables |
+| **Git / GitHub** | Branching (`main`, `release`) | จัดการเวอร์ชันโค้ดและแยก branch สำหรับปล่อยขึ้น Production |
+
+---
+
+## ✨ ฟีเจอร์หลัก
+
+1. **โหมดสุ่มสี (12 สีหลัก):**
+   - เลือกตัวตนก่อนหมุน (`sessionStorage`) และหมุนรับสีได้ **ท่านละ 1 ครั้ง ล็อกผลถาวร**
+   - เพิ่ม/ลบรายชื่อผู้ร่วมสนุกได้พร้อม Pop-up ยืนยันทุกครั้ง (ล็อกอัตโนมัติเมื่อเริ่มคัดออกรางวัลใหญ่พิเศษ)
+   - รองรับผู้เล่นไม่จำกัดจำนวน (1–12 คนได้สีไม่ซ้ำ เกิน 12 คนวนรอบสีใหม่อัตโนมัติ)
+2. **โหมดรางวัลใหญ่พิเศษ (Last Person Standing):**
+   - ล็อกเวลาเปิดหมุนไว้ที่ **31/12/2026 เวลา 22:00 น. (UTC+7)** พร้อมตัวนับถอยหลังเรียลไทม์ (รองรับ `?unlockPrize=1` สำหรับผู้จัดทดสอบ)
+   - หมุนคัดออกทีละคนพร้อม Pop-up ข้อความกวนสายปั่นและเสียงเอฟเฟกต์ คนสุดท้ายรับรางวัลใหญ่พิเศษพร้อมพลุกระดาษ
+3. **การ์ดเจ้าภาพสายปั่น & คำคมทรงเอ:**
+   - แสดงรูปเจ้าภาพพร้อมคำคมทรงเอสุ่มเปลี่ยนได้ ปุ่ม **เบิ้ลรถให้เจ้าภาพ** นับยอดสะสมซิงค์ทุกคนพร้อมฉายา
+   - คลิกที่รูปเพื่อเปิดโปสเตอร์เต็มตัวพร้อมเพลง *เด๋อ - โจอี้ ภูวศิษฐ์* ท่อน `01:08`
+
+---
+
+## 📁 โครงสร้างโปรเจกต์
+
+```text
+├── public/
+│   └── p-tor.jpg                  # รูปเจ้าภาพสำหรับ Favicon & OG Thumbnail
+├── image/
+│   └── p-tor.jpg                  # รูปเจ้าภาพสำหรับ bundle ใน UI
+├── supabase/
+│   └── schema.sql                 # สคริปต์สร้างตาราง wheel_state, RLS และเปิด Realtime
+├── src/
+│   ├── constants/
+│   │   ├── gameData.js            # รายชื่อเริ่มต้น, 12 สีหลัก และข้อมูลสถานที่/เจ้าภาพ
+│   │   ├── hostQuotes.js          # คำคมทรงเอ, ฉายา และข้อมูลเพลง YouTube
+│   │   └── roastMessages.js       # ข้อความกวนๆ สำหรับโหมดคัดออกรางวัลใหญ่พิเศษ
+│   ├── hooks/
+│   │   ├── useSyncedWheelState.js # ซิงค์สถานะผ่าน Supabase Realtime + localStorage fallback
+│   │   ├── usePrizeUnlockTimer.js # นับถอยหลังและล็อกเวลาเปิดหมุน 31/12/2026 22:00 น.
+│   │   └── useSound.js            # ระบบเสียงสังเคราะห์ Web Audio API
+│   ├── lib/
+│   │   └── supabaseClient.js      # ตัวเชื่อมต่อ Supabase Client
+│   ├── utils/
+│   │   └── youtubeApi.js          # โหลด YouTube IFrame Player API แบบ Singleton
+│   ├── components/
+│   │   ├── WheelCanvas.jsx        # วงล้อ HTML5 Canvas 2D
+│   │   ├── ColorResultsPanel.jsx  # ตารางผลสุ่มสี & ฟอร์มเพิ่ม/ลบรายชื่อ
+│   │   ├── PrizeHistoryPanel.jsx  # กระดานคัดออกรางวัลใหญ่พิเศษ
+│   │   ├── HostShowcaseCard.jsx   # การ์ดเจ้าภาพ & คำคมทรงเอ
+│   │   ├── HostPosterModal.jsx    # โปสเตอร์เต็มตัว + Pre-cued YouTube Player
+│   │   ├── IdentityModal.jsx      # หน้าต่างยืนยันตัวตน
+│   │   ├── ResultModal.jsx        # หน้าต่างประกาศผลสุ่มสี / ตกรอบ / ผู้ชนะ
+│   │   ├── ConfirmModal.jsx       # หน้าต่างยืนยันก่อนเพิ่ม/ลบรายชื่อ
+│   │   └── ConfettiOverlay.jsx    # เอฟเฟกต์พลุกระดาษเต็มจอ
+│   ├── App.jsx
+│   ├── index.css
+│   └── main.jsx
+├── .env.example
+├── index.html
+├── package.json
+└── vite.config.js
+```
+
+---
+
+## 🚀 การติดตั้งและรันโปรเจกต์
+
+### 1. ติดตั้ง Dependencies
+```bash
+npm install
+```
+
+### 2. ตั้งค่าฐานข้อมูล Supabase
+1. สร้างโปรเจกต์ใหม่บน [Supabase](https://supabase.com/dashboard)
+2. เปิด **SQL Editor** แล้วรันสคริปต์ทั้งหมดในไฟล์ [`supabase/schema.sql`](./supabase/schema.sql)
+3. สร้างไฟล์ `.env.local` (คัดลอกจาก `.env.example`) และใส่ค่าจาก **Project Settings → API**:
+```env
+VITE_SUPABASE_URL=https://your-project-id.supabase.co
+VITE_SUPABASE_ANON_KEY=your-supabase-anon-or-publishable-key
+```
+
+### 3. รันโหมดพัฒนาและ Build Production
+```bash
+# รัน Dev Server
+npm run dev
+
+# Build สำหรับ Production
+npm run build
+```
+
+### 4. Deploy บน Vercel
+1. เพิ่ม Environment Variables ทั้ง 2 ตัว (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) ใน **Project Settings → Environment Variables**
+2. Push โค้ดขึ้น branch ที่ตั้งเป็น Production Branch (`main` / `release`) หรือกด **Redeploy** บน Vercel Dashboard
