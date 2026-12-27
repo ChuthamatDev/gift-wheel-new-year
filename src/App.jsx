@@ -18,6 +18,10 @@ import {
   getAvailableColors,
   PRIZE_SLICE_COLORS,
 } from './constants/gameData';
+import {
+  HOST_SONG_A_QUOTES,
+  pickNextHostQuote,
+} from './constants/hostQuotes';
 import { PRIZE_UNLOCK_LABEL } from './constants/roastMessages';
 import { useSound } from './hooks/useSound';
 import { useSyncedWheelState } from './hooks/useSyncedWheelState';
@@ -30,6 +34,7 @@ import { IdentityModal } from './components/IdentityModal';
 import { ResultModal } from './components/ResultModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { HostShowcaseCard } from './components/HostShowcaseCard';
+import { HostPosterModal } from './components/HostPosterModal';
 import hostPhoto from '../image/p-tor.jpg';
 
 function pad2(num) {
@@ -43,8 +48,11 @@ export function App() {
   const [modalResult, setModalResult] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
   const [toasts, setToasts] = useState([]);
+  const [hostQuote, setHostQuote] = useState(HOST_SONG_A_QUOTES[0]);
+  const [isHostPosterOpen, setIsHostPosterOpen] = useState(false);
 
   const confettiRef = useRef(null);
+  const hostPosterRef = useRef(null);
   const {
     soundEnabled,
     toggleSound,
@@ -267,7 +275,17 @@ export function App() {
     initAudio();
     playRevSound();
     incrementHostRev();
+    setHostQuote((prev) => pickNextHostQuote(prev));
   }, [initAudio, playRevSound, incrementHostRev]);
+
+  const handleNextHostQuote = useCallback(() => {
+    setHostQuote((prev) => pickNextHostQuote(prev));
+  }, []);
+
+  const handleOpenHostPoster = useCallback(() => {
+    setIsHostPosterOpen(true);
+    hostPosterRef.current?.playFromHook();
+  }, []);
 
   const handleSwitchMode = (nextMode) => {
     if (isSpinning) return;
@@ -582,9 +600,11 @@ export function App() {
                   onToast={showToast}
                 />
                 <HostShowcaseCard
+                  quote={hostQuote}
                   hostRevCount={hostRevCount}
                   onRevHost={handleRevHost}
-                  soundEnabled={soundEnabled}
+                  onNextQuote={handleNextHostQuote}
+                  onOpenPoster={handleOpenHostPoster}
                 />
               </>
             ) : (
@@ -594,15 +614,19 @@ export function App() {
                   prizeEliminated={prizeEliminated}
                   prizeWinner={prizeWinner}
                   isUnlocked={isUnlocked}
+                  hostQuote={hostQuote}
                   hostRevCount={hostRevCount}
                   onRevHost={handleRevHost}
-                  soundEnabled={soundEnabled}
+                  onNextQuote={handleNextHostQuote}
+                  onOpenPoster={handleOpenHostPoster}
                 />
                 {prizeEliminated.length > 0 && (
                   <HostShowcaseCard
+                    quote={hostQuote}
                     hostRevCount={hostRevCount}
                     onRevHost={handleRevHost}
-                    soundEnabled={soundEnabled}
+                    onNextQuote={handleNextHostQuote}
+                    onOpenPoster={handleOpenHostPoster}
                   />
                 )}
               </>
@@ -664,6 +688,17 @@ export function App() {
         confirmState={confirmState}
         onConfirm={() => confirmState?.onConfirm?.()}
         onCancel={() => setConfirmState(null)}
+      />
+
+      {/* Pre-cued Host Poster Modal + Instant YouTube Player (01:08) */}
+      <HostPosterModal
+        ref={hostPosterRef}
+        isOpen={isHostPosterOpen}
+        onClose={() => setIsHostPosterOpen(false)}
+        quote={hostQuote}
+        hostRevCount={hostRevCount}
+        onRevHost={handleRevHost}
+        soundEnabled={soundEnabled}
       />
     </div>
   );
