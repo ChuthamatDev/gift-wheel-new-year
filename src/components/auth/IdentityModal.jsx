@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
-import { CheckCircle2, Lock, UserCheck } from 'lucide-react';
+import { Briefcase, CheckCircle2, Lock, UserCheck } from 'lucide-react';
 
 export function IdentityModal({
   isOpen,
   participants,
   assignments,
+  careerAssignments,
   currentIdentity,
   onSelectIdentity,
   onClose,
@@ -42,6 +43,7 @@ export function IdentityModal({
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 overflow-y-auto pr-1 flex-1">
           {participants.map((name) => {
             const assigned = assignments[name];
+            const career = careerAssignments?.[name] || null;
             const isSelected = currentIdentity === name;
 
             return (
@@ -76,31 +78,50 @@ export function IdentityModal({
                   )}
                 </div>
 
-                {assigned ? (
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border max-w-full ${
-                      isSelected
-                        ? 'bg-zinc-800 border-zinc-700 text-zinc-100'
-                        : 'bg-[#FAF8F5] border-[#E6E1D6] text-zinc-700'
-                    }`}
-                  >
+                <div className="flex flex-wrap items-center gap-1 w-full">
+                  {assigned ? (
                     <span
-                      className="w-2 h-2 rounded-full border border-black/20 shrink-0"
-                      style={{ backgroundColor: assigned.hex }}
-                    />
-                    <span className="truncate">{assigned.name}</span>
-                  </span>
-                ) : (
-                  <span
-                    className={`text-[11px] sm:text-xs ${
-                      isSelected
-                        ? 'text-zinc-300'
-                        : 'text-emerald-700 font-medium'
-                    }`}
-                  >
-                    ยังไม่ได้หมุน
-                  </span>
-                )}
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border max-w-full ${
+                        isSelected
+                          ? 'bg-zinc-800 border-zinc-700 text-zinc-100'
+                          : 'bg-[#FAF8F5] border-[#E6E1D6] text-zinc-700'
+                      }`}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full border border-black/20 shrink-0"
+                        style={{ backgroundColor: assigned.hex }}
+                      />
+                      <span className="truncate">{assigned.name}</span>
+                    </span>
+                  ) : (
+                    <span
+                      className={`text-[11px] sm:text-xs ${
+                        isSelected
+                          ? 'text-zinc-300'
+                          : 'text-emerald-700 font-medium'
+                      }`}
+                    >
+                      ยังไม่ได้หมุน
+                    </span>
+                  )}
+
+                  {career && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border max-w-full ${
+                        isSelected
+                          ? 'bg-amber-400/20 border-amber-400/40 text-amber-200'
+                          : 'bg-amber-50 border-amber-200 text-amber-950'
+                      }`}
+                    >
+                      <Briefcase
+                        className={`w-2.5 h-2.5 shrink-0 ${
+                          isSelected ? 'text-amber-300' : 'text-amber-700'
+                        }`}
+                      />
+                      <span className="truncate">{career.wheelLabel}</span>
+                    </span>
+                  )}
+                </div>
               </button>
             );
           })}

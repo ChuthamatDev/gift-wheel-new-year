@@ -1219,6 +1219,7 @@ export function App() {
         isOpen={!myIdentity || isIdentityModalOpen}
         participants={participants}
         assignments={assignments}
+        careerAssignments={careerAssignments}
         currentIdentity={myIdentity}
         onSelectIdentity={handleSelectIdentity}
         onClose={myIdentity ? () => setIsIdentityModalOpen(false) : null}

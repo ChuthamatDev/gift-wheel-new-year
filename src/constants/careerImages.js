@@ -3,7 +3,7 @@ import career2Img from '../../image/career_2.jpg';
 import hostPhotoImg from '../../image/p-tor.jpg';
 import career4Img from '../../image/career_4.jpg';
 import career5Img from '../../image/career_5.jpg';
-import career6Img from '../../image/career_6.jpg';
+import career19Img from '../../image/career_19.jpg';
 import career7Img from '../../image/career_7.jpg';
 import career8Img from '../../image/career_8.jpg';
 import career9Img from '../../image/career_9.jpg';
@@ -14,7 +14,7 @@ import career13Img from '../../image/career_13.jpg';
 import career14Img from '../../image/career_14.jpg';
 import career15Img from '../../image/career_15.jpg';
 import career16Img from '../../image/career_16.jpg';
-import career17Img from '../../image/career_17.jpg';
+import career18Img from '../../image/career_18.jpg';
 import mOrNewImg from '../../image/m_or_new.jpg';
 import liverpoolImg from '../../image/liverpool.png';
 import manchesterImg from '../../image/manchester.png';
@@ -30,7 +30,7 @@ export const CAREER_IMAGES = {
   song_a_kratom: { src: hostPhotoImg, fit: 'cover' },
   dubai_sheikh: { src: career4Img, fit: 'cover' },
   arab_tycoon: { src: career5Img, fit: 'cover' },
-  village_exorcist: { src: career6Img, fit: 'cover' },
+  soldier: { src: career19Img, fit: 'cover' },
   somtam_queen: { src: career7Img, fit: 'cover' },
   rich_young_boss: { src: career8Img, fit: 'cover' },
   night_guard: { src: career9Img, fit: 'cover' },
@@ -41,7 +41,7 @@ export const CAREER_IMAGES = {
   leaky_chef: { src: career14Img, fit: 'cover' },
   mekong_pirate: { src: career15Img, fit: 'cover' },
   truant_student: { src: career16Img, fit: 'cover' },
-  shady_doctor: { src: career17Img, fit: 'cover' },
+  prime_minister: { src: career18Img, fit: 'cover' },
   m_or_new: { src: mOrNewImg, fit: 'cover' },
   liverpool_fan: { src: liverpoolImg, fit: 'contain' },
   manutd_fan: { src: manchesterImg, fit: 'contain' },
