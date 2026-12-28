@@ -1,11 +1,22 @@
 -- =====================================================================
--- 0. เปิด pgcrypto สำหรับเข้ารหัสรหัสผ่าน Admin (bcrypt) และสร้าง Session Token
+-- AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY
+-- Source of truth: supabase/sql/** (modular PostgreSQL schema)
+-- Rebuild command: npm run db:build
+-- Verify drift:    npm run db:check
+-- =====================================================================
+
+-- >>> Source: supabase/sql/01_extensions.sql
+-- =====================================================================
+-- Extensions & Search Path
 -- =====================================================================
 create extension if not exists pgcrypto with schema extensions;
 set search_path = public, extensions;
 
+-- >>> Source: supabase/sql/02_tables/wheel_state.sql
 -- =====================================================================
--- 1. ตารางหลักเก็บข้อมูลวงล้อกลางของทุกคน
+-- Table: public.wheel_state
+-- Stores shared New Year wheel room state (participants, color assignments,
+-- gift exchange draws, grand prize eliminations, and host rev counter).
 -- =====================================================================
 create table if not exists public.wheel_state (
   id text primary key,
@@ -13,23 +24,11 @@ create table if not exists public.wheel_state (
   updated_at timestamptz not null default now()
 );
 
-insert into public.wheel_state (id, state)
-values (
-  'new_year_2026',
-  '{
-    "participants": ["ตี๋", "ฟิว", "ต่อ", "ไนท์", "แป๊บ", "ฟ้า", "แพรว", "ป๋อ", "โบ้"],
-    "assignments": {},
-    "giftDraws": {},
-    "prizeEliminated": [],
-    "prizeWinner": null,
-    "hostRevCount": 0
-  }'::jsonb
-)
-on conflict (id) do nothing;
-
+-- >>> Source: supabase/sql/02_tables/admin_auth.sql
 -- =====================================================================
--- 2. ระบบสิทธิ์ Admin แบบ Fix 1 Role, 1 คน (username: admin)
---    เก็บ password แบบ bcrypt hash ใน Database (ห้าม anon อ่านตารางตรงๆ)
+-- Tables: public.app_admin_credentials & public.app_admin_sessions
+-- Single-role, single-person Admin auth (enforced by single_admin_guard UNIQUE)
+-- with bcrypt password hashes and server-issued opaque session tokens.
 -- =====================================================================
 create table if not exists public.app_admin_credentials (
   username text primary key,
@@ -39,16 +38,6 @@ create table if not exists public.app_admin_credentials (
   updated_at timestamptz not null default now()
 );
 
-alter table public.app_admin_credentials enable row level security;
--- ไม่เปิด SELECT/INSERT/UPDATE/DELETE policy ใดๆ ให้ anon/authenticated เลย
-
-insert into public.app_admin_credentials (username, password_hash, role)
-values ('admin', crypt('P@ssw0rd', gen_salt('bf')), 'admin')
-on conflict (single_admin_guard) do update
-  set username = excluded.username,
-      password_hash = excluded.password_hash,
-      updated_at = now();
-
 create table if not exists public.app_admin_sessions (
   token text primary key,
   username text not null references public.app_admin_credentials(username) on update cascade on delete cascade,
@@ -56,12 +45,14 @@ create table if not exists public.app_admin_sessions (
   created_at timestamptz not null default now()
 );
 
+-- >>> Source: supabase/sql/03_policies/rls_policies.sql
+-- =====================================================================
+-- Row Level Security (RLS) Policies
+-- - Admin credential & session tables: zero direct client access.
+-- - wheel_state: public SELECT only; all writes go through SECURITY DEFINER RPCs.
+-- =====================================================================
+alter table public.app_admin_credentials enable row level security;
 alter table public.app_admin_sessions enable row level security;
--- ไม่เปิด policy ให้ client อ่าน/แก้ตาราง session ตรงๆ
-
--- =====================================================================
--- 3. ล็อกสิทธิ์ตาราง wheel_state (อ่านได้ทุกคน แต่ห้ามแก้ตารางตรงๆ — ต้องผ่าน RPC เท่านั้น)
--- =====================================================================
 alter table public.wheel_state enable row level security;
 
 drop policy if exists "Allow public read wheel_state" on public.wheel_state;
@@ -72,7 +63,11 @@ create policy "Allow public read wheel_state"
 drop policy if exists "Allow public insert wheel_state" on public.wheel_state;
 drop policy if exists "Allow public update wheel_state" on public.wheel_state;
 
--- เปิด Realtime ให้ทุกเครื่องได้รับข้อมูลอัปเดตทันทีผ่าน WebSocket
+-- >>> Source: supabase/sql/03_policies/realtime.sql
+-- =====================================================================
+-- Supabase Realtime Publication
+-- Broadcasts wheel_state row updates over WebSocket to all connected clients.
+-- =====================================================================
 do $$
 begin
   if not exists (
@@ -86,9 +81,50 @@ begin
   end if;
 end $$;
 
+-- >>> Source: supabase/sql/04_functions/helpers.sql
 -- =====================================================================
--- 4. Auth RPCs สำหรับ Admin (Login / Verify / Logout)
+-- Internal Helper Functions (not callable directly by anon/authenticated)
 -- =====================================================================
+
+-- Locks the room row (FOR UPDATE) and initializes default state if missing.
+create or replace function public._ensure_and_lock_wheel_room(p_room_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_default jsonb := '{
+    "participants": ["ตี๋", "ฟิว", "ต่อ", "ไนท์", "แป๊บ", "ฟ้า", "แพรว", "ป๋อ", "โบ้"],
+    "assignments": {},
+    "giftDraws": {},
+    "prizeEliminated": [],
+    "prizeWinner": null,
+    "hostRevCount": 0
+  }'::jsonb;
+begin
+  insert into public.wheel_state (id, state)
+  values (p_room_id, v_default)
+  on conflict (id) do nothing;
+
+  select state into v_state
+  from public.wheel_state
+  where id = p_room_id
+  for update;
+
+  return coalesce(v_state, v_default);
+end;
+$$;
+
+revoke all on function public._ensure_and_lock_wheel_room(text) from public, anon, authenticated;
+
+-- >>> Source: supabase/sql/04_functions/admin_auth.sql
+-- =====================================================================
+-- Admin Authentication RPCs (Login / Verify Session / Logout)
+-- Uses pgcrypto bcrypt verification and 30-day opaque server-issued tokens.
+-- =====================================================================
+
 create or replace function public.admin_login(
   p_username text,
   p_password text
@@ -113,7 +149,7 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'invalid_credentials');
   end if;
 
-  -- ล้าง session ที่หมดอายุแล้ว
+  -- Clean up expired sessions before issuing a new token
   delete from public.app_admin_sessions where expires_at <= now();
 
   v_token := encode(gen_random_bytes(32), 'hex');
@@ -167,46 +203,15 @@ $$;
 
 grant execute on function public.admin_logout(text) to anon, authenticated;
 
--- Helper: ล็อกแถวห้องและสร้างค่าเริ่มต้นถ้ายังไม่มี
-create or replace function public._ensure_and_lock_wheel_room(p_room_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_state jsonb;
-  v_default jsonb := '{
-    "participants": ["ตี๋", "ฟิว", "ต่อ", "ไนท์", "แป๊บ", "ฟ้า", "แพรว", "ป๋อ", "โบ้"],
-    "assignments": {},
-    "giftDraws": {},
-    "prizeEliminated": [],
-    "prizeWinner": null,
-    "hostRevCount": 0
-  }'::jsonb;
-begin
-  insert into public.wheel_state (id, state)
-  values (p_room_id, v_default)
-  on conflict (id) do nothing;
-
-  select state into v_state
-  from public.wheel_state
-  where id = p_room_id
-  for update;
-
-  return coalesce(v_state, v_default);
-end;
-$$;
-
-revoke all on function public._ensure_and_lock_wheel_room(text) from public, anon, authenticated;
-
+-- >>> Source: supabase/sql/04_functions/admin_participants.sql
 -- =====================================================================
--- 5. Admin-Only RPCs (ตรวจสิทธิ์ผ่าน p_admin_token ทุกครั้ง)
+-- Admin Participant Management RPCs (Add / Remove)
+-- Requires valid Admin session token (public.admin_verify_session).
 -- =====================================================================
+
+-- Remove legacy 2-argument overloads from earlier schema versions
 drop function if exists public.admin_add_participant(text, text);
 drop function if exists public.admin_remove_participant(text, text);
-drop function if exists public.admin_commit_gift_draw(text, text, text, text);
-drop function if exists public.admin_reset_gift_draws(text);
 
 create or replace function public.admin_add_participant(
   p_room_id text,
@@ -346,6 +351,16 @@ $$;
 
 grant execute on function public.admin_remove_participant(text, text, text) to anon, authenticated;
 
+-- >>> Source: supabase/sql/04_functions/admin_gift_draws.sql
+-- =====================================================================
+-- Admin Gift Exchange RPCs (Commit Draw with Derangement Guard / Reset)
+-- Requires valid Admin session token (public.admin_verify_session).
+-- =====================================================================
+
+-- Remove legacy overloads from earlier schema versions
+drop function if exists public.admin_commit_gift_draw(text, text, text, text);
+drop function if exists public.admin_reset_gift_draws(text);
+
 create or replace function public.admin_commit_gift_draw(
   p_room_id text,
   p_receiver text,
@@ -419,7 +434,9 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'no_gifts_left', 'state', v_state);
   end if;
 
-  -- กัน Deadlock: ถ้าเหลือผู้รับอีก 1 คนสุดท้าย และของขวัญคนนั้นยังไม่ออก ต้องจับได้ของคนนั้น
+  -- Deadlock guard: when only 1 other receiver remains and their gift is still
+  -- in the pool, force the current receiver to draw it so the final person
+  -- cannot be left with only their own gift.
   if coalesce(array_length(v_undrawn_others, 1), 0) = 1 then
     v_last_other := v_undrawn_others[1];
     if v_last_other = any(v_valid_givers) then
@@ -493,9 +510,15 @@ $$;
 
 grant execute on function public.admin_reset_gift_draws(text, text) to anon, authenticated;
 
+-- >>> Source: supabase/sql/04_functions/public_wheel.sql
 -- =====================================================================
--- 6. Public RPCs: สุ่มสี (1 ครั้ง/คน), รางวัลใหญ่พิเศษ (ทุกคนหมุนได้), เบิ้ลรถ, สรุปยอด
+-- Public Wheel RPCs
+-- - commit_color_assignment: 1 permanent color spin per participant (12-color pool)
+-- - eliminate_prize_participant: open Grand Prize Last-Person-Standing elimination
+-- - increment_host_rev: atomic host motorcycle rev counter
+-- - get_party_summary: aggregate count-only summary for the Host Welcome Gate
 -- =====================================================================
+
 create or replace function public.commit_color_assignment(
   p_room_id text,
   p_person text,
@@ -756,5 +779,35 @@ $$;
 
 grant execute on function public.get_party_summary(text) to anon, authenticated;
 
--- บังคับให้ Supabase PostgREST รีโหลด Schema Cache ทันทีเพื่อให้เรียก admin_login ได้เลย
+-- >>> Source: supabase/sql/05_seeds/initial_data.sql
+-- =====================================================================
+-- Initial Seed Data & PostgREST Schema Cache Reload
+-- Safe to run repeatedly (idempotent ON CONFLICT clauses).
+-- =====================================================================
+set search_path = public, extensions;
+
+-- 1. Default New Year 2026 room state
+insert into public.wheel_state (id, state)
+values (
+  'new_year_2026',
+  '{
+    "participants": ["ตี๋", "ฟิว", "ต่อ", "ไนท์", "แป๊บ", "ฟ้า", "แพรว", "ป๋อ", "โบ้"],
+    "assignments": {},
+    "giftDraws": {},
+    "prizeEliminated": [],
+    "prizeWinner": null,
+    "hostRevCount": 0
+  }'::jsonb
+)
+on conflict (id) do nothing;
+
+-- 2. Fixed single-role, single-person Admin account (bcrypt hashed)
+insert into public.app_admin_credentials (username, password_hash, role)
+values ('admin', crypt('P@ssw0rd', gen_salt('bf')), 'admin')
+on conflict (single_admin_guard) do update
+  set username = excluded.username,
+      password_hash = excluded.password_hash,
+      updated_at = now();
+
+-- 3. Force Supabase PostgREST to reload schema cache immediately
 notify pgrst, 'reload schema';

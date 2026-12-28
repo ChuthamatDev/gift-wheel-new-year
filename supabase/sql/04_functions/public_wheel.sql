@@ -1,0 +1,267 @@
+-- =====================================================================
+-- Public Wheel RPCs
+-- - commit_color_assignment: 1 permanent color spin per participant (12-color pool)
+-- - eliminate_prize_participant: open Grand Prize Last-Person-Standing elimination
+-- - increment_host_rev: atomic host motorcycle rev counter
+-- - get_party_summary: aggregate count-only summary for the Host Welcome Gate
+-- =====================================================================
+
+create or replace function public.commit_color_assignment(
+  p_room_id text,
+  p_person text,
+  p_preferred_color jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_participants jsonb;
+  v_assignments jsonb;
+  v_all_colors jsonb := '[
+    {"id":"red","name":"สีแดง","hex":"#DC2626","text":"#FFFFFF"},
+    {"id":"blue_primary","name":"สีน้ำเงิน","hex":"#1D4ED8","text":"#FFFFFF"},
+    {"id":"yellow","name":"สีเหลือง","hex":"#EAB308","text":"#18181B"},
+    {"id":"green","name":"สีเขียว","hex":"#16A34A","text":"#FFFFFF"},
+    {"id":"orange","name":"สีส้ม","hex":"#EA580C","text":"#FFFFFF"},
+    {"id":"purple","name":"สีม่วง","hex":"#9333EA","text":"#FFFFFF"},
+    {"id":"pink","name":"สีชมพู","hex":"#DB2777","text":"#FFFFFF"},
+    {"id":"sky","name":"สีฟ้า","hex":"#0284C7","text":"#FFFFFF"},
+    {"id":"white","name":"สีขาว","hex":"#FFFFFF","text":"#18181B"},
+    {"id":"black","name":"สีดำ","hex":"#18181B","text":"#FFFFFF"},
+    {"id":"brown","name":"สีน้ำตาล","hex":"#92400E","text":"#FFFFFF"},
+    {"id":"gray","name":"สีเทา","hex":"#64748B","text":"#FFFFFF"}
+  ]'::jsonb;
+  v_preferred_id text;
+  v_final_color jsonb;
+  v_next jsonb;
+begin
+  v_state := public._ensure_and_lock_wheel_room(p_room_id);
+  v_participants := coalesce(v_state->'participants', '[]'::jsonb);
+  v_assignments := coalesce(v_state->'assignments', '{}'::jsonb);
+
+  if not exists (
+    select 1
+    from jsonb_array_elements_text(v_participants) as elem
+    where elem = p_person
+  ) then
+    return jsonb_build_object('ok', false, 'reason', 'removed_participant', 'state', v_state);
+  end if;
+
+  if v_assignments ? p_person then
+    return jsonb_build_object(
+      'ok', false,
+      'reason', 'already_spun',
+      'assignedColor', v_assignments->p_person,
+      'state', v_state
+    );
+  end if;
+
+  v_preferred_id := coalesce(p_preferred_color->>'id', '');
+  if v_preferred_id = 'blue' then
+    v_preferred_id := 'sky';
+  end if;
+
+  with color_usage as (
+    select
+      c as color_obj,
+      c->>'id' as cid,
+      (
+        select count(*)
+        from jsonb_each(v_assignments) as a(k, val)
+        where (val->>'id' = c->>'id')
+           or (val->>'id' = 'blue' and c->>'id' = 'sky')
+           or (val->>'name' = c->>'name')
+      ) as used_count
+    from jsonb_array_elements(v_all_colors) as c
+  ),
+  min_usage as (
+    select min(used_count) as m from color_usage
+  ),
+  available as (
+    select color_obj, cid
+    from color_usage, min_usage
+    where used_count = m
+  )
+  select color_obj into v_final_color
+  from available
+  order by (cid = v_preferred_id) desc, random()
+  limit 1;
+
+  v_next := v_state || jsonb_build_object(
+    'assignments',
+    v_assignments || jsonb_build_object(p_person, v_final_color)
+  );
+
+  update public.wheel_state
+  set state = v_next, updated_at = now()
+  where id = p_room_id;
+
+  return jsonb_build_object('ok', true, 'assignedColor', v_final_color, 'state', v_next);
+end;
+$$;
+
+grant execute on function public.commit_color_assignment(text, text, jsonb) to anon, authenticated;
+
+create or replace function public.eliminate_prize_participant(
+  p_room_id text,
+  p_eliminated_name text,
+  p_roast jsonb,
+  p_time text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_participants jsonb;
+  v_eliminated jsonb;
+  v_winner jsonb;
+  v_survivors_before text[];
+  v_survivors_after text[];
+  v_round int;
+  v_entry jsonb;
+  v_final_winner jsonb := 'null'::jsonb;
+  v_next jsonb;
+begin
+  v_state := public._ensure_and_lock_wheel_room(p_room_id);
+  v_participants := coalesce(v_state->'participants', '[]'::jsonb);
+  v_eliminated := coalesce(v_state->'prizeEliminated', '[]'::jsonb);
+  v_winner := v_state->'prizeWinner';
+
+  if v_winner is not null and jsonb_typeof(v_winner) = 'object' then
+    return jsonb_build_object('ok', false, 'reason', 'already_finished', 'state', v_state);
+  end if;
+
+  select array_agg(p)
+  into v_survivors_before
+  from jsonb_array_elements_text(v_participants) as p
+  where not exists (
+    select 1
+    from jsonb_array_elements(v_eliminated) as e
+    where e->>'name' = p
+  );
+
+  if coalesce(array_length(v_survivors_before, 1), 0) <= 1 then
+    return jsonb_build_object('ok', false, 'reason', 'already_finished', 'state', v_state);
+  end if;
+
+  if not (p_eliminated_name = any(v_survivors_before)) then
+    return jsonb_build_object('ok', false, 'reason', 'already_eliminated', 'state', v_state);
+  end if;
+
+  select array_agg(s)
+  into v_survivors_after
+  from unnest(v_survivors_before) as s
+  where s <> p_eliminated_name;
+
+  v_round := jsonb_array_length(v_eliminated) + 1;
+  v_entry := jsonb_build_object(
+    'round', v_round,
+    'name', p_eliminated_name,
+    'time', coalesce(p_time, ''),
+    'roastBadge', coalesce(p_roast->>'badge', 'ตกรอบ'),
+    'roastTitle', coalesce(p_roast->>'title', 'ตกรอบแล้วจ้า'),
+    'roastBody', coalesce(p_roast->>'body', '')
+  );
+
+  if coalesce(array_length(v_survivors_after, 1), 0) = 1 then
+    v_final_winner := jsonb_build_object(
+      'name', v_survivors_after[1],
+      'time', coalesce(p_time, '')
+    );
+  end if;
+
+  v_next := v_state
+    || jsonb_build_object(
+      'prizeEliminated', jsonb_build_array(v_entry) || v_eliminated,
+      'prizeWinner', v_final_winner
+    );
+
+  update public.wheel_state
+  set state = v_next, updated_at = now()
+  where id = p_room_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'entry', v_entry,
+    'finalWinner', case when v_final_winner = 'null'::jsonb then null else v_final_winner end,
+    'survivorsLeft', coalesce(array_length(v_survivors_after, 1), 0),
+    'state', v_next
+  );
+end;
+$$;
+
+grant execute on function public.eliminate_prize_participant(text, text, jsonb, text) to anon, authenticated;
+
+create or replace function public.increment_host_rev(p_room_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_next_count int;
+  v_next jsonb;
+begin
+  v_state := public._ensure_and_lock_wheel_room(p_room_id);
+  v_next_count := coalesce((v_state->>'hostRevCount')::int, 0) + 1;
+  v_next := jsonb_set(v_state, '{hostRevCount}', to_jsonb(v_next_count), true);
+
+  update public.wheel_state
+  set state = v_next, updated_at = now()
+  where id = p_room_id;
+
+  return jsonb_build_object('ok', true, 'hostRevCount', v_next_count, 'state', v_next);
+end;
+$$;
+
+grant execute on function public.increment_host_rev(text) to anon, authenticated;
+
+create or replace function public.get_party_summary(p_room_id text default 'new_year_2026')
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_total int;
+  v_assigned int;
+  v_rev int;
+begin
+  select state into v_state
+  from public.wheel_state
+  where id = p_room_id;
+
+  if v_state is null then
+    return jsonb_build_object(
+      'ok', true,
+      'totalParticipants', 9,
+      'assignedCount', 0,
+      'remainingToSpin', 9,
+      'hostRevCount', 0
+    );
+  end if;
+
+  v_total := coalesce(jsonb_array_length(v_state->'participants'), 0);
+  select count(*) into v_assigned
+  from jsonb_object_keys(coalesce(v_state->'assignments', '{}'::jsonb));
+  v_rev := coalesce((v_state->>'hostRevCount')::int, 0);
+
+  return jsonb_build_object(
+    'ok', true,
+    'totalParticipants', v_total,
+    'assignedCount', v_assigned,
+    'remainingToSpin', greatest(0, v_total - v_assigned),
+    'hostRevCount', v_rev
+  );
+end;
+$$;
+
+grant execute on function public.get_party_summary(text) to anon, authenticated;

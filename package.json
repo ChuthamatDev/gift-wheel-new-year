@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "db:build": "node supabase/scripts/build-schema.mjs",
+    "db:check": "node supabase/scripts/build-schema.mjs --check"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

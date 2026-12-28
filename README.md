@@ -48,7 +48,7 @@
 
 1. **โหมดสุ่มสี (12 สีหลัก) & สิทธิ์ Admin (1 Role, 1 คน):**
    - เลือกตัวตนก่อนหมุน (`sessionStorage`) และหมุนรับสีได้ **ท่านละ 1 ครั้ง ล็อกผลถาวร**
-   - **เฉพาะ Admin คนเดียว** ที่ล็อกอินผ่านหน้า **`/admin`** (Supabase Auth + ล็อกสิทธิ์ระดับฐานข้อมูลผ่าน `app_admins` และ RPC) จึงจะเพิ่ม/ลบรายชื่อและหมุน **จับของขวัญ** ได้
+   - **เฉพาะ Admin คนเดียว** ที่ล็อกอินผ่านหน้า **`/admin`** (ล็อกสิทธิ์ระดับฐานข้อมูลผ่าน `app_admin_credentials` + `app_admin_sessions` เข้ารหัส bcrypt และ RPC) จึงจะเพิ่ม/ลบรายชื่อและหมุน **จับของขวัญ** ได้
    - รองรับผู้เล่นไม่จำกัดจำนวน (1–12 คนได้สีไม่ซ้ำ เกิน 12 คนวนรอบสีใหม่อัตโนมัติ)
 2. **โหมดจับสลากของขวัญ (เฉพาะ Admin หมุน • ทุกคนดูสด):**
    - ดึงรายชื่อของขวัญและสีธีมของแต่ละคนขึ้นวงล้ออัตโนมัติ ตัดของขวัญตัวเองออกและกัน Deadlock คนสุดท้ายจับได้ของตัวเอง 100%
@@ -64,19 +64,40 @@
    - กดปุ่ม **วิธีใช้งาน (`?`)** บน Header เพื่อเปิดดูคู่มือซ้ำได้ตลอดเวลา
 5. **หน้าต้อนรับเจ้าภาพ & ด่านกันคนนอก (`GET /api/party-summary`):**
    - เมื่อเปิดเว็บครั้งแรกในแท็บใหม่ รูปเจ้าภาพจะออกมาทักทายพร้อมแสดงยอดผู้ร่วมสนุกแบบเรียลไทม์จาก `GET /api/party-summary` (ยังไม่โหลดหรือเปิดเผยรายชื่อทั้งหมดจนกว่าจะยืนยันว่าเป็นผู้ร่วมสนุก)
-   - กด **"ใช่เลย! ฉันคือผู้ร่วมสนุก"** จะเล่นเสียงเบิ้ลรถและพาเข้าสู่หน้าเลือกตัวตน; กด **"ไม่ใช่"** จะเข้าหน้าเจ้าภาพไล่คนนอกสายปั่นพร้อมเสียงเอฟเฟกต์ (จำสถานะใน `sessionStorage` และข้ามอัตโนมัติสำหรับ Admin `?admin=1`)
+   - กด **"ใช่เลย! ฉันคือผู้ร่วมสนุก"** จะเล่นเสียงเบิ้ลรถและพาเข้าสู่หน้าเลือกตัวตน; กด **"ไม่ใช่"** จะเข้าหน้าเจ้าภาพไล่คนนอกสายปั่นพร้อมเสียงเอฟเฟกต์ (จำสถานะใน `sessionStorage` และข้ามอัตโนมัติสำหรับหน้า `/admin`)
 
 ---
 
 ## 📁 โครงสร้างโปรเจกต์
 
 ```text
+├── api/
+│   └── party-summary.js           # Vercel Serverless API ส่งเฉพาะยอดสรุปผู้ร่วมสนุก
 ├── public/
 │   └── p-tor.jpg                  # รูปเจ้าภาพสำหรับ Favicon & OG Thumbnail
 ├── image/
 │   └── p-tor.jpg                  # รูปเจ้าภาพสำหรับ bundle ใน UI
 ├── supabase/
-│   └── schema.sql                 # สคริปต์สร้างตาราง wheel_state, RLS และเปิด Realtime
+│   ├── sql/                       # Source of Truth แบบ Modular SQL แยกตามโดเมนและลำดับ Dependency
+│   │   ├── 01_extensions.sql      # เปิด pgcrypto และตั้งค่า search_path
+│   │   ├── 02_tables/
+│   │   │   ├── wheel_state.sql    # ตารางหลักเก็บ state วงล้อ (JSONB)
+│   │   │   └── admin_auth.sql     # ตาราง credentials (bcrypt) และ sessions ของ Admin
+│   │   ├── 03_policies/
+│   │   │   ├── rls_policies.sql   # ล็อกสิทธิ์ RLS ทุกตาราง
+│   │   │   └── realtime.sql       # เปิด Supabase Realtime publication
+│   │   ├── 04_functions/
+│   │   │   ├── helpers.sql        # Internal helper (_ensure_and_lock_wheel_room)
+│   │   │   ├── admin_auth.sql     # admin_login / admin_verify_session / admin_logout
+│   │   │   ├── admin_participants.sql # admin_add_participant / admin_remove_participant
+│   │   │   ├── admin_gift_draws.sql   # admin_commit_gift_draw / admin_reset_gift_draws
+│   │   │   └── public_wheel.sql   # commit_color_assignment / eliminate_prize_participant / increment_host_rev / get_party_summary
+│   │   └── 05_seeds/
+│   │       └── initial_data.sql   # Seed ข้อมูลเริ่มต้น + reload PostgREST schema cache
+│   ├── scripts/
+│   │   └── build-schema.mjs       # คอมไพล์ supabase/sql/** -> supabase/schema.sql (`npm run db:build`)
+│   ├── migrations/                # ไฟล์ Migration แยกตามเวอร์ชัน (v1.0.2)
+│   └── schema.sql                 # ไฟล์รวมอัตโนมัติสำหรับรันใน Supabase SQL Editor (ห้ามแก้ตรง)
 ├── src/
 │   ├── constants/
 │   │   ├── gameData.js            # รายชื่อเริ่มต้น, 12 สีหลัก และข้อมูลสถานที่/เจ้าภาพ
@@ -127,10 +148,16 @@ VITE_SUPABASE_ANON_KEY=your-supabase-anon-or-publishable-key
 ```
 4. เข้าหน้า **`/admin`** เพื่อล็อกอิน Admin สำหรับเพิ่ม/ลบรายชื่อและหมุนวงล้อจับสลากของขวัญ
 
-### 3. รันโหมดพัฒนาและ Build Production
+### 3. รันโหมดพัฒนา, จัดการ SQL Schema และ Build Production
 ```bash
 # รัน Dev Server
 npm run dev
+
+# คอมไพล์ไฟล์ SQL ย่อยใน supabase/sql/** รวมเป็น supabase/schema.sql
+npm run db:build
+
+# ตรวจสอบว่า supabase/schema.sql ตรงกับไฟล์ย่อยใน supabase/sql/** (กัน Drift)
+npm run db:check
 
 # Build สำหรับ Production
 npm run build
