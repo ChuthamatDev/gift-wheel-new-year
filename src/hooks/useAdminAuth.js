@@ -185,13 +185,23 @@ export function useAdminAuth() {
 
   const signOutAdmin = useCallback(async () => {
     const token = readSavedToken();
-    if (supabase && token) {
-      await supabase.rpc('admin_logout', { p_token: token }).catch(() => {});
+    try {
+      if (supabase && token) {
+        const { error } = await supabase.rpc('admin_logout', {
+          p_token: token,
+        });
+        if (error) {
+          console.warn('[Supabase] admin_logout error:', error);
+        }
+      }
+    } catch (err) {
+      console.warn('[Supabase] admin_logout network error:', err);
+    } finally {
+      saveToken('');
+      setAdminToken('');
+      setIsAdmin(false);
+      setAdminUsername(null);
     }
-    saveToken('');
-    setAdminToken('');
-    setIsAdmin(false);
-    setAdminUsername(null);
   }, []);
 
   return {
