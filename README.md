@@ -50,6 +50,9 @@
    - เลือกตัวตนก่อนหมุน (`sessionStorage`) และหมุนรับสีได้ **ท่านละ 1 ครั้ง ล็อกผลถาวร**
    - **เฉพาะ Admin คนเดียว** ที่ล็อกอินผ่านหน้า **`/admin`** (ล็อกสิทธิ์ระดับฐานข้อมูลผ่าน `app_admin_credentials` + `app_admin_sessions` เข้ารหัส bcrypt และ RPC) จึงจะเพิ่ม/ลบรายชื่อและหมุน **จับของขวัญ** ได้
    - รองรับผู้เล่นไม่จำกัดจำนวน (1–12 คนได้สีไม่ซ้ำ เกิน 12 คนวนรอบสีใหม่อัตโนมัติ)
+2. **โหมดสุ่มอาชีพแต่งกายเข้างาน (20 อาชีพสุดปั่น — ทุกคนหมุนได้คนละ 1 ครั้ง):**
+   - อาชีพสายกวน/ปั่น 20 อาชีพ (อาบังขายโรตี, มหาราชาอินเดียสายแดนซ์, ทรงเอน้ำท่อม, ชีคเศรษฐีดูไบ, อาหรับสายเปย์ ฯลฯ) พร้อม **ไอเดียชุด & พร็อพแต่งกาย** และ **แคปชันแซวฮาๆ**
+   - 1–20 คนสุ่มได้ไม่ซ้ำกันเลย (ล็อกผลถาวรซิงค์เรียลไทม์ทุกคน) แตะชื่อเพื่อนดูการ์ดชุดแต่งกายได้ พร้อมปุ่มรีเซ็ตสำหรับ Admin
 2. **โหมดจับสลากของขวัญ (เฉพาะ Admin หมุน • ทุกคนดูสด):**
    - ดึงรายชื่อของขวัญและสีธีมของแต่ละคนขึ้นวงล้ออัตโนมัติ ตัดของขวัญตัวเองออกและกัน Deadlock คนสุดท้ายจับได้ของตัวเอง 100%
    - ซิงค์ผลให้ทุกคนดูเรียลไทม์ พร้อมปุ่มรีเซ็ตผลจับของขวัญสำหรับ Admin ทดสอบก่อนวันจริง
@@ -91,17 +94,19 @@
 │   │   │   ├── admin_auth.sql     # admin_login / admin_verify_session / admin_logout
 │   │   │   ├── admin_participants.sql # admin_add_participant / admin_remove_participant
 │   │   │   ├── admin_gift_draws.sql   # admin_commit_gift_draw / admin_reset_gift_draws
+│   │   │   ├── admin_careers.sql      # admin_reset_careers (รีเซ็ตผลสุ่มอาชีพแต่งกาย)
 │   │   │   ├── admin_prize.sql        # admin_reset_prize (รีเซ็ตผลรางวัลใหญ่พิเศษ)
-│   │   │   └── public_wheel.sql   # commit_color_assignment / eliminate_prize_participant / increment_host_rev / get_party_summary
+│   │   │   └── public_wheel.sql   # commit_color_assignment / commit_career_assignment / eliminate_prize_participant / increment_host_rev / get_party_summary
 │   │   └── 05_seeds/
 │   │       └── initial_data.sql   # Seed ข้อมูลเริ่มต้น + reload PostgREST schema cache
 │   ├── scripts/
 │   │   └── build-schema.mjs       # คอมไพล์ supabase/sql/** -> supabase/schema.sql (`npm run db:build`)
-│   ├── migrations/                # ไฟล์ Migration แยกตามเวอร์ชัน (v1.0.2, v1.0.3)
+│   ├── migrations/                # ไฟล์ Migration แยกตามเวอร์ชัน (v1.0.2, v1.0.3, v1.1.0)
 │   └── schema.sql                 # ไฟล์รวมอัตโนมัติสำหรับรันใน Supabase SQL Editor (ห้ามแก้ตรง)
 ├── src/
 │   ├── constants/
 │   │   ├── gameData.js            # รายชื่อเริ่มต้น, 12 สีหลัก และข้อมูลสถานที่/เจ้าภาพ
+│   │   ├── careersData.js         # 20 อาชีพแต่งกายสายปั่น พร้อมไอเดียพร็อพและแคปชันแซว
 │   │   ├── hostQuotes.js          # คำคมทรงเอ, ฉายา และข้อมูลเพลง YouTube
 │   │   └── roastMessages.js       # ข้อความกวนๆ สำหรับโหมดคัดออกรางวัลใหญ่พิเศษ
 │   ├── hooks/
@@ -116,7 +121,7 @@
 │   ├── components/
 │   │   ├── ui/                    # Reusable UI primitives (ConfirmModal, LoadingOverlay, ToastContainer, ConfettiOverlay)
 │   │   ├── layout/                # Page chrome (Header, RulesTicker, Footer)
-│   │   ├── wheel/                 # WheelCanvas, ColorResultsPanel, ColorThemeModal, GiftExchangePanel, PrizeHistoryPanel, ResultModal
+│   │   ├── wheel/                 # WheelCanvas, ColorResultsPanel, ColorThemeModal, CareerResultsPanel, CareerDetailModal, GiftExchangePanel, PrizeHistoryPanel, ResultModal
 │   │   ├── auth/                  # IdentityModal, AdminLoginPage (/admin)
 │   │   ├── host/                  # HostShowcaseCard, HostPosterModal (YouTube 01:08)
 │   │   └── index.js               # Barrel export รวมทุกกลุ่ม Component
@@ -138,11 +143,11 @@
 npm install
 ```
 
-### 2. ตั้งค่าฐานข้อมูลและสิทธิ์ Admin บน Supabase (Migration v1.0.3)
+### 2. ตั้งค่าฐานข้อมูลและสิทธิ์ Admin บน Supabase (Migration v1.1.0)
 1. สร้างโปรเจกต์ใหม่บน [Supabase](https://supabase.com/dashboard)
 2. เปิด **SQL Editor** แล้วรันสคริปต์:
-   - **ติดตั้งใหม่ทั้งหมด:** รัน [`supabase/schema.sql`](./supabase/schema.sql) (คอมไพล์จาก `supabase/sql/**` ครบ 12 โมดูล)
-   - **อัปเกรดจาก `v1.0.2` → `v1.0.3` (ไม่กระทบข้อมูลเดิม):** รัน [`supabase/migrations/20261228140000_v1_0_3_qa_hardening.sql`](./supabase/migrations/20261228140000_v1_0_3_qa_hardening.sql)
+   - **ติดตั้งใหม่ทั้งหมด:** รัน [`supabase/schema.sql`](./supabase/schema.sql) (คอมไพล์จาก `supabase/sql/**` ครบ 13 โมดูล)
+   - **อัปเกรดจาก `v1.0.3` → `v1.1.0` (ไม่กระทบข้อมูลเดิม):** รัน [`supabase/migrations/20261228150000_v1_1_0_career_costume_wheel.sql`](./supabase/migrations/20261228150000_v1_1_0_career_costume_wheel.sql)
    - สคริปต์จะเปิด `pgcrypto`, สร้างตาราง `wheel_state`, `app_admin_credentials`, `app_admin_sessions` (พร้อม fix บัญชี Admin 1 Role 1 คน แบบเข้ารหัส bcrypt), ล็อกเวลาเปิดหมุนรางวัลใหญ่ฝั่ง Server และสร้าง RPC ทั้งหมดให้ครบในครั้งเดียว
 3. สร้างไฟล์ `.env.local` (คัดลอกจาก `.env.example`) และใส่ค่าจาก **Project Settings → API**:
 ```env

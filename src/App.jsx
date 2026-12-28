@@ -9,6 +9,10 @@ import {
   SESSION_GATE_PASSED_KEY,
 } from './constants/gameData';
 import {
+  ALL_CAREERS,
+  getAvailableCareers,
+} from './constants/careersData';
+import {
   HOST_SONG_A_QUOTES,
   pickNextHostQuote,
 } from './constants/hostQuotes';
@@ -29,6 +33,8 @@ import {
 } from './components/ui';
 import { Footer, Header, RulesTicker } from './components/layout';
 import {
+  CareerDetailModal,
+  CareerResultsPanel,
   ColorResultsPanel,
   ColorThemeModal,
   GiftExchangePanel,
@@ -56,7 +62,7 @@ function readInitialGatePassed() {
 }
 
 export function App() {
-  const [mode, setMode] = useState('color'); // 'color' | 'gift' | 'prize'
+  const [mode, setMode] = useState('color'); // 'color' | 'career' | 'gift' | 'prize'
   const [isGatePassed, setIsGatePassed] = useState(readInitialGatePassed);
   const [isSpinning, setIsSpinning] = useState(false);
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
@@ -64,6 +70,7 @@ export function App() {
   const [modalResult, setModalResult] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
   const [previewTheme, setPreviewTheme] = useState(null);
+  const [previewCareer, setPreviewCareer] = useState(null);
   const [authActionLoadingText, setAuthActionLoadingText] = useState('');
   const [toasts, setToasts] = useState([]);
   const [hostQuote, setHostQuote] = useState(HOST_SONG_A_QUOTES[0]);
@@ -104,6 +111,7 @@ export function App() {
   const {
     participants,
     assignments,
+    careerAssignments,
     giftDraws,
     prizeEliminated,
     prizeWinner,
@@ -120,12 +128,15 @@ export function App() {
     addParticipant,
     removeParticipant,
     commitColorAssignment,
+    commitCareerAssignment,
+    resetCareers,
     commitGiftDraw,
     resetGiftDraws,
     resetPrize,
     eliminatePrizeParticipant,
     incrementHostRev,
     canPersonSpinColor,
+    canPersonSpinCareer,
     canSpinPrize,
   } = useSyncedWheelState({ enabled: shouldLoadWheelData, adminToken });
 
@@ -155,6 +166,16 @@ export function App() {
       const available = getAvailableColors(assignments);
       return available.map((c) => ({
         label: c.name,
+        hex: c.hex,
+        text: c.text,
+        data: c,
+      }));
+    }
+
+    if (mode === 'career') {
+      const available = getAvailableCareers(careerAssignments);
+      return available.map((c) => ({
+        label: c.wheelLabel,
         hex: c.hex,
         text: c.text,
         data: c,
@@ -208,6 +229,7 @@ export function App() {
   }, [
     mode,
     assignments,
+    careerAssignments,
     participants,
     giftDraws,
     isAdmin,
@@ -216,12 +238,16 @@ export function App() {
   ]);
 
   const myAssignedColor = myIdentity ? assignments[myIdentity] : null;
+  const myAssignedCareer = myIdentity ? careerAssignments[myIdentity] : null;
   const giftDrawnCount = Object.keys(giftDraws).length;
 
   const canSpin = useMemo(() => {
     if (isSpinning) return false;
     if (mode === 'color') {
       return segments.length > 0 && Boolean(myIdentity) && !myAssignedColor;
+    }
+    if (mode === 'career') {
+      return segments.length > 0 && Boolean(myIdentity) && !myAssignedCareer;
     }
     if (mode === 'gift') {
       return isAdmin && Boolean(activeGiftReceiver) && segments.length > 0;
@@ -233,6 +259,7 @@ export function App() {
     segments.length,
     myIdentity,
     myAssignedColor,
+    myAssignedCareer,
     isAdmin,
     activeGiftReceiver,
     isUnlocked,
@@ -242,6 +269,7 @@ export function App() {
   const spinButtonLabel = useMemo(() => {
     if (isSpinning) {
       if (mode === 'color') return 'กำลังหมุนวงล้อ...';
+      if (mode === 'career') return 'กำลังสุ่มอาชีพแต่งกาย...';
       if (mode === 'gift') return 'กำลังหมุนจับสลากของขวัญ...';
       return 'กำลังหมุนคัดออก... ลุ้นระทึก!';
     }
@@ -251,6 +279,13 @@ export function App() {
         return `${myIdentity} หมุนรับ${myAssignedColor.name}แล้ว`;
       }
       return `หมุนสุ่มสีให้ "${myIdentity}"`;
+    }
+    if (mode === 'career') {
+      if (!myIdentity) return 'กรุณาเลือกชื่อของคุณก่อน';
+      if (myAssignedCareer) {
+        return `${myIdentity} ได้อาชีพ "${myAssignedCareer.wheelLabel}" แล้ว`;
+      }
+      return `หมุนสุ่มอาชีพให้ "${myIdentity}"`;
     }
     if (mode === 'gift') {
       if (giftDrawnCount >= participants.length && participants.length > 0) {
@@ -282,6 +317,7 @@ export function App() {
     mode,
     myIdentity,
     myAssignedColor,
+    myAssignedCareer,
     giftDrawnCount,
     participants.length,
     isAdmin,
@@ -300,6 +336,18 @@ export function App() {
       }
       if (!canPersonSpinColor(myIdentity)) {
         showToast(`${myIdentity} หมุนรับสีไปแล้ว หรือไม่พบรายชื่อในระบบ`, 'error');
+        return false;
+      }
+    } else if (mode === 'career') {
+      if (!myIdentity) {
+        setIsIdentityModalOpen(true);
+        return false;
+      }
+      if (!canPersonSpinCareer(myIdentity)) {
+        showToast(
+          `${myIdentity} สุ่มอาชีพแต่งกายไปแล้ว หรือไม่พบรายชื่อในระบบ`,
+          'error'
+        );
         return false;
       }
     } else if (mode === 'gift') {
@@ -330,6 +378,7 @@ export function App() {
     mode,
     myIdentity,
     canPersonSpinColor,
+    canPersonSpinCareer,
     isAdmin,
     activeGiftReceiver,
     isUnlocked,
@@ -371,6 +420,37 @@ export function App() {
           type: 'color',
           person: myIdentity,
           color: result.assignedColor,
+        });
+      } else if (mode === 'career') {
+        const result = await commitCareerAssignment(
+          myIdentity,
+          winningSegment.data
+        );
+        if (!result.ok) {
+          showToast(
+            result.reason === 'already_spun'
+              ? `${myIdentity} สุ่มอาชีพแต่งกายไปแล้ว`
+              : result.reason === 'schema_outdated'
+                ? 'กรุณารัน migration v1.1.0 (หรือ schema.sql ล่าสุด) ใน Supabase SQL Editor ก่อน'
+                : result.reason === 'network_error'
+                  ? 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+                  : 'ไม่พบรายชื่อของคุณในระบบ',
+            'error'
+          );
+          return;
+        }
+        playWinSound();
+        confettiRef.current?.launch();
+        if (result.wasFallbackCareer && winningSegment.data?.wheelLabel) {
+          showToast(
+            `อาชีพ "${winningSegment.data.wheelLabel}" เพิ่งถูกสุ่มไปพอดี ระบบจึงสุ่ม "${result.assignedCareer.wheelLabel}" ให้แทน`,
+            'info'
+          );
+        }
+        setModalResult({
+          type: 'career',
+          person: myIdentity,
+          career: result.assignedCareer,
         });
       } else if (mode === 'gift') {
         const receiver =
@@ -436,6 +516,7 @@ export function App() {
       activeGiftReceiver,
       assignments,
       commitColorAssignment,
+      commitCareerAssignment,
       commitGiftDraw,
       eliminatePrizeParticipant,
       isTestUnlocked,
@@ -724,7 +805,34 @@ export function App() {
     });
   };
 
-  const tickerText = `งบของขวัญ 150 บาท/ท่าน • จับสลากของขวัญ (Admin แพรว หมุนให้สดๆ) • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (ทุกคนหมุนได้ คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม • ต้องการเพิ่ม/ลบ/แก้ไขรายชื่อ ติดต่อ Admin แพรว • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
+  const handleRequestResetCareers = () => {
+    if (!isAdmin) return;
+    setConfirmState({
+      title: 'รีเซ็ตผลสุ่มอาชีพทั้งหมด?',
+      message:
+        'ผลสุ่มอาชีพแต่งกายของทุกคนจะถูกล้างออกเพื่อเริ่มหมุนใหม่ (ผลสุ่มสี จับของขวัญ และรางวัลใหญ่พิเศษจะไม่ถูกลบ)',
+      confirmLabel: 'รีเซ็ตผลสุ่มอาชีพ',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmState(null);
+        const res = await resetCareers();
+        if (res.ok) {
+          showToast('รีเซ็ตผลสุ่มอาชีพทั้งหมดเรียบร้อยแล้ว', 'info');
+        } else if (res.reason === 'schema_outdated') {
+          showToast(
+            'กรุณารัน migration v1.1.0 (หรือ schema.sql ล่าสุด) ใน Supabase SQL Editor ก่อน',
+            'error'
+          );
+        } else if (res.reason === 'unauthorized') {
+          showToast('ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบที่ /admin)', 'error');
+        } else {
+          showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่', 'error');
+        }
+      },
+    });
+  };
+
+  const tickerText = `งบของขวัญ 150 บาท/ท่าน • สุ่มอาชีพแต่งกายเข้างาน (20 อาชีพสุดปั่น หมุนได้ท่านละ 1 ครั้ง!) • จับสลากของขวัญ (Admin แพรว หมุนให้สดๆ) • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (ทุกคนหมุนได้ คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม • ต้องการเพิ่ม/ลบ/แก้ไขรายชื่อ ติดต่อ Admin แพรว • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
 
   // Dedicated /admin route (isolated from main app & welcome gate — zero data leak!)
   if (isAdminRoute && !isAdmin) {
@@ -834,6 +942,41 @@ export function App() {
                   </div>
                   <p className="text-xs text-zinc-500 mt-1">
                     เหลือสีในวงล้อ {segments.length} จาก {ALL_COLORS.length} สี
+                  </p>
+                </>
+              ) : mode === 'career' ? (
+                <>
+                  <div className="inline-flex items-center flex-wrap justify-center gap-2 px-4 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6]">
+                    <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
+                      {myIdentity
+                        ? `ชื่อของคุณ: ${myIdentity}`
+                        : 'ยังไม่ได้เลือกชื่อ'}
+                    </span>
+                    {myAssignedCareer && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewCareer({
+                            name: myIdentity,
+                            career: myAssignedCareer,
+                            color: myAssignedColor,
+                            isMe: true,
+                          })
+                        }
+                        title="กดเพื่อดูไอเดียชุดและพร็อพแต่งกาย"
+                        className="px-2.5 py-0.5 rounded-md text-xs font-bold border border-black/15 cursor-pointer hover:opacity-90 transition-opacity"
+                        style={{
+                          backgroundColor: myAssignedCareer.hex,
+                          color: myAssignedCareer.text,
+                        }}
+                      >
+                        {myAssignedCareer.wheelLabel}
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-xs text-zinc-500 mt-1">
+                    เหลืออาชีพในวงล้อ {segments.length} จาก {ALL_CAREERS.length}{' '}
+                    อาชีพ (1–20 คนไม่ซ้ำ!)
                   </p>
                 </>
               ) : mode === 'gift' ? (
@@ -960,6 +1103,26 @@ export function App() {
                   onOpenPoster={handleOpenHostPoster}
                 />
               </>
+            ) : mode === 'career' ? (
+              <>
+                <CareerResultsPanel
+                  participants={participants}
+                  assignments={assignments}
+                  careerAssignments={careerAssignments}
+                  myIdentity={myIdentity}
+                  isSpinning={isSpinning}
+                  isAdmin={isAdmin}
+                  onPreviewCareer={setPreviewCareer}
+                  onRequestResetCareers={handleRequestResetCareers}
+                />
+                <HostShowcaseCard
+                  quote={hostQuote}
+                  hostRevCount={hostRevCount}
+                  onRevHost={handleRevHost}
+                  onNextQuote={handleNextHostQuote}
+                  onOpenPoster={handleOpenHostPoster}
+                />
+              </>
             ) : mode === 'gift' ? (
               <>
                 <GiftExchangePanel
@@ -1044,6 +1207,11 @@ export function App() {
       <ColorThemeModal
         personTheme={previewTheme}
         onClose={() => setPreviewTheme(null)}
+      />
+
+      <CareerDetailModal
+        personCareer={previewCareer}
+        onClose={() => setPreviewCareer(null)}
       />
 
       <OnboardingTour isOpen={isTourOpen} onComplete={handleCompleteTour} />

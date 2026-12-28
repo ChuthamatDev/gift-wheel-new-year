@@ -14,6 +14,7 @@ declare
   v_default jsonb := '{
     "participants": ["ตี๋", "ฟิว", "ต่อ", "ไนท์", "แป๊บ", "ฟ้า", "แพรว", "ป๋อ", "โบ้"],
     "assignments": {},
+    "careerAssignments": {},
     "giftDraws": {},
     "prizeEliminated": [],
     "prizeWinner": null,

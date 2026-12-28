@@ -37,6 +37,7 @@ const SQL_MODULES = [
   '04_functions/admin_auth.sql',
   '04_functions/admin_participants.sql',
   '04_functions/admin_gift_draws.sql',
+  '04_functions/admin_careers.sql',
   '04_functions/admin_prize.sql',
   '04_functions/public_wheel.sql',
   '05_seeds/initial_data.sql',

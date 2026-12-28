@@ -11,6 +11,11 @@ import {
   SESSION_IDENTITY_KEY,
   STORAGE_KEY,
 } from '../constants/gameData';
+import {
+  enrichCareer,
+  getAvailableCareers,
+  resolveCareerId,
+} from '../constants/careersData';
 import { pickEliminationRoast } from '../constants/roastMessages';
 import {
   isSupabaseConfigured,
@@ -24,6 +29,7 @@ const BACKUP_POLL_MS = 5000;
 const DEFAULT_SHARED_STATE = {
   participants: DEFAULT_PARTICIPANTS,
   assignments: {},
+  careerAssignments: {}, // { [person]: canonicalCareerObj }
   giftDraws: {}, // { [receiverName]: { from, color, time } }
   prizeEliminated: [],
   prizeWinner: null,
@@ -71,6 +77,20 @@ function normalizeAssignments(rawAssignments) {
   return normalized;
 }
 
+function normalizeCareerAssignments(rawCareerAssignments) {
+  if (!rawCareerAssignments || typeof rawCareerAssignments !== 'object') {
+    return {};
+  }
+  const normalized = {};
+  for (const [person, career] of Object.entries(rawCareerAssignments)) {
+    const enriched = enrichCareer(career);
+    if (enriched) {
+      normalized[person] = enriched;
+    }
+  }
+  return normalized;
+}
+
 function normalizeSharedState(parsed) {
   if (!parsed || typeof parsed !== 'object') return DEFAULT_SHARED_STATE;
   return {
@@ -79,6 +99,7 @@ function normalizeSharedState(parsed) {
         ? parsed.participants
         : DEFAULT_PARTICIPANTS,
     assignments: normalizeAssignments(parsed.assignments),
+    careerAssignments: normalizeCareerAssignments(parsed.careerAssignments),
     giftDraws: normalizeGiftDraws(parsed.giftDraws),
     prizeEliminated: Array.isArray(parsed.prizeEliminated)
       ? parsed.prizeEliminated
@@ -492,6 +513,8 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
       }
       const nextAssignments = { ...latest.assignments };
       delete nextAssignments[name];
+      const nextCareerAssignments = { ...(latest.careerAssignments || {}) };
+      delete nextCareerAssignments[name];
       const nextGiftDraws = {};
       for (const [receiver, draw] of Object.entries(latest.giftDraws || {})) {
         if (receiver !== name && draw?.from !== name) {
@@ -508,6 +531,7 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
         ...latest,
         participants: latest.participants.filter((p) => p !== name),
         assignments: nextAssignments,
+        careerAssignments: nextCareerAssignments,
         giftDraws: nextGiftDraws,
         prizeEliminated: nextEliminated,
         prizeWinner: nextWinner,
@@ -598,6 +622,135 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
     },
     [applyAndCacheState]
   );
+
+  // Public RPC: Commit 1 costume career per participant (atomic FOR UPDATE lock, 20-career unique pool)
+  const commitCareerAssignment = useCallback(
+    async (person, preferredCareer) => {
+      mutationVersionRef.current += 1;
+
+      if (supabase) {
+        setApiLoadingText(`กำลังบันทึกผลสุ่มอาชีพของ "${person}"...`);
+        try {
+          const { data, error } = await supabase.rpc(
+            'commit_career_assignment',
+            {
+              p_room_id: WHEEL_ROOM_ID,
+              p_person: person,
+              p_preferred_career: preferredCareer
+                ? {
+                    id: preferredCareer.id,
+                    wheelLabel: preferredCareer.wheelLabel,
+                    title: preferredCareer.title,
+                  }
+                : null,
+            }
+          );
+
+          if (error || !data) {
+            console.error('[Supabase] commit_career_assignment error:', error);
+            return {
+              ok: false,
+              reason: isMissingRpcError(error)
+                ? 'schema_outdated'
+                : 'network_error',
+            };
+          }
+
+          if (data.state) {
+            applyAndCacheState(data.state);
+          }
+          const assignedCareer =
+            enrichCareer(data.assignedCareer) || data.assignedCareer;
+          const wasFallbackCareer = Boolean(
+            data.ok &&
+              preferredCareer &&
+              assignedCareer &&
+              resolveCareerId(preferredCareer) !==
+                resolveCareerId(assignedCareer)
+          );
+          return { ...data, assignedCareer, wasFallbackCareer };
+        } finally {
+          setApiLoadingText('');
+        }
+      }
+
+      // Offline local fallback
+      const latest = readLocalSharedState();
+      if (!latest.participants.includes(person)) {
+        return { ok: false, reason: 'removed_participant' };
+      }
+      if (latest.careerAssignments?.[person]) {
+        return {
+          ok: false,
+          reason: 'already_spun',
+          assignedCareer: latest.careerAssignments[person],
+        };
+      }
+      const available = getAvailableCareers(latest.careerAssignments);
+      const preferredId = resolveCareerId(preferredCareer);
+      const matchedPreferred = available.find((c) => c.id === preferredId);
+      const finalCareer =
+        matchedPreferred ||
+        available[Math.floor(Math.random() * available.length)];
+
+      applyAndCacheState({
+        ...latest,
+        careerAssignments: {
+          ...(latest.careerAssignments || {}),
+          [person]: finalCareer,
+        },
+      });
+      return {
+        ok: true,
+        assignedCareer: finalCareer,
+        wasFallbackCareer: Boolean(
+          preferredCareer &&
+            resolveCareerId(preferredCareer) !== resolveCareerId(finalCareer)
+        ),
+      };
+    },
+    [applyAndCacheState]
+  );
+
+  // Admin-only RPC: Reset all costume career assignments (for Admin testing)
+  const resetCareers = useCallback(async () => {
+    mutationVersionRef.current += 1;
+
+    if (supabase) {
+      setApiLoadingText('กำลังรีเซ็ตผลสุ่มอาชีพทั้งหมด...');
+      try {
+        const { data, error } = await supabase.rpc('admin_reset_careers', {
+          p_room_id: WHEEL_ROOM_ID,
+          p_admin_token: adminToken,
+        });
+
+        if (error || !data) {
+          console.error('[Supabase] admin_reset_careers error:', error);
+          if (isMissingRpcError(error)) {
+            return { ok: false, reason: 'schema_outdated' };
+          }
+          const isPermError =
+            error?.code === '42501' ||
+            error?.message?.toLowerCase().includes('permission');
+          return {
+            ok: false,
+            reason: isPermError ? 'unauthorized' : 'network_error',
+          };
+        }
+
+        if (data.state) {
+          applyAndCacheState(data.state);
+        }
+        return data;
+      } finally {
+        setApiLoadingText('');
+      }
+    }
+
+    const latest = readLocalSharedState();
+    applyAndCacheState({ ...latest, careerAssignments: {} });
+    return { ok: true };
+  }, [applyAndCacheState, adminToken]);
 
   // Admin-only RPC: Draw 1 gift for `receiver` (derangement-safe, zero deadlock)
   const commitGiftDraw = useCallback(
@@ -916,6 +1069,15 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
     return current.participants.includes(person) && !current.assignments[person];
   }, []);
 
+  const canPersonSpinCareer = useCallback((person) => {
+    if (!person) return false;
+    const current = sharedStateRef.current;
+    return (
+      current.participants.includes(person) &&
+      !current.careerAssignments?.[person]
+    );
+  }, []);
+
   const canSpinPrize = useCallback(() => {
     const current = sharedStateRef.current;
     if (current.prizeWinner) return false;
@@ -932,6 +1094,7 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
   return {
     participants: sharedState.participants,
     assignments: sharedState.assignments,
+    careerAssignments: sharedState.careerAssignments,
     giftDraws: sharedState.giftDraws,
     prizeEliminated: sharedState.prizeEliminated,
     prizeWinner: sharedState.prizeWinner,
@@ -948,12 +1111,15 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
     addParticipant,
     removeParticipant,
     commitColorAssignment,
+    commitCareerAssignment,
+    resetCareers,
     commitGiftDraw,
     resetGiftDraws,
     resetPrize,
     eliminatePrizeParticipant,
     incrementHostRev,
     canPersonSpinColor,
+    canPersonSpinCareer,
     canSpinPrize,
   };
 }
