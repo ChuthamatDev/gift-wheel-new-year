@@ -15,14 +15,14 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { EVENT_INFO } from '../constants/gameData';
+import { EVENT_INFO } from '../../constants/gameData';
 import {
   getHostRank,
   HOST_SONG,
   pickRevPopWord,
-} from '../constants/hostQuotes';
-import { loadYouTubeIframeApi } from '../utils/youtubeApi';
-import hostPhoto from '../../image/p-tor.jpg';
+} from '../../constants/hostQuotes';
+import { loadYouTubeIframeApi } from '../../utils/youtubeApi';
+import hostPhoto from '../../../image/p-tor.jpg';
 
 export const HostPosterModal = forwardRef(function HostPosterModal(
   { isOpen, onClose, quote, hostRevCount, onRevHost, soundEnabled },

@@ -1,5 +1,5 @@
 import { Crown, Flame, ShieldCheck, Trophy } from 'lucide-react';
-import { HostShowcaseCard } from './HostShowcaseCard';
+import { HostShowcaseCard } from '../host/HostShowcaseCard';
 
 export function PrizeHistoryPanel({
   participants,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, Loader2, ShieldCheck, X } from 'lucide-react';
-import { isSupabaseConfigured } from '../lib/supabaseClient';
+import { isSupabaseConfigured } from '../../lib/supabaseClient';
 
 export function AdminAuthModal({ isOpen, onClose, onSignIn }) {
   const [email, setEmail] = useState('');

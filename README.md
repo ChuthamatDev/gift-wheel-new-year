@@ -82,16 +82,12 @@
 │   ├── utils/
 │   │   └── youtubeApi.js          # โหลด YouTube IFrame Player API แบบ Singleton
 │   ├── components/
-│   │   ├── AdminAuthModal.jsx     # หน้าต่างล็อกอิน Admin (เปิดเฉพาะเมื่อเข้า ?admin=1)
-│   │   ├── WheelCanvas.jsx        # วงล้อ HTML5 Canvas 2D
-│   │   ├── ColorResultsPanel.jsx  # ตารางผลสุ่มสี & ฟอร์มเพิ่ม/ลบรายชื่อ
-│   │   ├── PrizeHistoryPanel.jsx  # กระดานคัดออกรางวัลใหญ่พิเศษ
-│   │   ├── HostShowcaseCard.jsx   # การ์ดเจ้าภาพ & คำคมทรงเอ
-│   │   ├── HostPosterModal.jsx    # โปสเตอร์เต็มตัว + Pre-cued YouTube Player
-│   │   ├── IdentityModal.jsx      # หน้าต่างยืนยันตัวตน
-│   │   ├── ResultModal.jsx        # หน้าต่างประกาศผลสุ่มสี / ตกรอบ / ผู้ชนะ
-│   │   ├── ConfirmModal.jsx       # หน้าต่างยืนยันก่อนเพิ่ม/ลบรายชื่อ
-│   │   └── ConfettiOverlay.jsx    # เอฟเฟกต์พลุกระดาษเต็มจอ
+│   │   ├── ui/                    # Reusable UI primitives (ConfirmModal, LoadingOverlay, ToastContainer, ConfettiOverlay)
+│   │   ├── layout/                # Page chrome (Header, RulesTicker, Footer)
+│   │   ├── wheel/                 # WheelCanvas, ColorResultsPanel, ColorThemeModal, PrizeHistoryPanel, ResultModal
+│   │   ├── auth/                  # IdentityModal, AdminAuthModal (?admin=1)
+│   │   ├── host/                  # HostShowcaseCard, HostPosterModal (YouTube 01:08)
+│   │   └── index.js               # Barrel export รวมทุกกลุ่ม Component
 │   ├── App.jsx
 │   ├── index.css
 │   └── main.jsx
