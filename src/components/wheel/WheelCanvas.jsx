@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-
-function getIndexAtPointer(rotation, count) {
-  if (count <= 0) return -1;
-  const arc = (2 * Math.PI) / count;
-  const pointerAngle = 1.5 * Math.PI;
-  const normalizedRot =
-    ((rotation % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-  const relAngle = (pointerAngle - normalizedRot + 2 * Math.PI) % (2 * Math.PI);
-  return Math.floor(relAngle / arc) % count;
-}
+import {
+  computeSafeTargetRotation,
+  getIndexAtPointer,
+} from '../../utils/wheelMath';
 
 export function WheelCanvas({
   segments,
   canSpin,
   isSpinning,
+  freezeVisual = false,
   onSpinStart,
   onTick,
   onSpinComplete,
@@ -165,13 +160,13 @@ export function WheelCanvas({
     }
   }, []);
 
-  // Only sync visual segments when NOT mid-spin so cross-tab updates never desync the animation
+  // Only sync visual segments when NOT spinning and NOT holding the winning slice behind an open modal
   useEffect(() => {
-    if (!isSpinningRef.current) {
+    if (!isSpinningRef.current && !freezeVisual) {
       activeSegmentsRef.current = segments;
       drawWheel(segments);
     }
-  }, [segments, drawWheel]);
+  }, [segments, freezeVisual, drawWheel]);
 
   useEffect(() => {
     const wrapper = wrapperRef.current;
@@ -232,10 +227,16 @@ export function WheelCanvas({
     const frozenSegments = [...segments];
     activeSegmentsRef.current = frozenSegments;
 
+    // Pick target slice upfront and land strictly inside its middle 50% (never on a border pin)
+    const targetIndex = Math.floor(Math.random() * frozenSegments.length);
     const extraSpins = 6 + Math.floor(Math.random() * 4);
-    const randomOffset = Math.random() * 2 * Math.PI;
     const startRot = rotationRef.current;
-    const targetRot = startRot + extraSpins * 2 * Math.PI + randomOffset;
+    const targetRot = computeSafeTargetRotation({
+      startRot,
+      count: frozenSegments.length,
+      targetIndex,
+      extraSpins,
+    });
     const duration = 4800 + Math.random() * 800;
     const startTime = performance.now();
 
@@ -266,13 +267,9 @@ export function WheelCanvas({
       } else {
         rafIdRef.current = null;
         isSpinningRef.current = false;
-        rotationRef.current = rotationRef.current % (2 * Math.PI);
+        rotationRef.current = targetRot % (2 * Math.PI);
         drawWheel(frozenSegments);
-        const winningIdx = getIndexAtPointer(
-          rotationRef.current,
-          frozenSegments.length
-        );
-        onSpinCompleteRef.current(frozenSegments[winningIdx]);
+        onSpinCompleteRef.current(frozenSegments[targetIndex]);
       }
     };
 

@@ -21,13 +21,12 @@ export function CareerGalleryModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isSubModalOpen, onClose]);
 
-  const ownerByCareerId = useMemo(() => {
+  const ownersByCareerId = useMemo(() => {
     const map = {};
     for (const [person, career] of Object.entries(careerAssignments || {})) {
       if (career?.id) {
-        map[career.id] = map[career.id]
-          ? `${map[career.id]}, ${person}`
-          : person;
+        if (!map[career.id]) map[career.id] = [];
+        map[career.id].push(person);
       }
     }
     return map;
@@ -53,11 +52,8 @@ export function CareerGalleryModal({
             </span>
             <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-900 flex items-center gap-1.5">
               <Briefcase className="w-5 h-5 text-amber-600 shrink-0" />
-              <span>รวมตัวอย่างทั้ง {ALL_CAREERS.length} อาชีพสุดปั่น</span>
+              <span>รวมทั้ง {ALL_CAREERS.length} อาชีพ</span>
             </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              แตะที่การ์ดเพื่อดูภาพเต็ม ไอเดียพร็อพแต่งกาย และแคปชันแซวได้อิสระโดยไม่ต้องหมุนก่อน
-            </p>
           </div>
 
           <button
@@ -70,53 +66,50 @@ export function CareerGalleryModal({
           </button>
         </div>
 
-        {/* Grid */}
+        {/* Uniform Square Photo + Name Grid */}
         <div className="p-3.5 sm:p-5 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
           {ALL_CAREERS.map((career, idx) => {
-            const owner = ownerByCareerId[career.id] || null;
+            const owners = ownersByCareerId[career.id] || [];
+            const primaryOwner = owners[0] || null;
+            const ownerLabel = owners.join(', ');
+
             return (
               <button
                 key={career.id}
                 type="button"
                 onClick={() =>
                   onSelectCareer({
-                    name: owner || null,
+                    name: ownerLabel || null,
                     career,
-                    color: owner ? assignments?.[owner] || null : null,
-                    isMe: Boolean(owner && owner === myIdentity),
+                    color:
+                      owners.length === 1 && primaryOwner
+                        ? assignments?.[primaryOwner] || null
+                        : null,
+                    isMe: owners.includes(myIdentity),
                   })
                 }
                 className="group text-left bg-white rounded-xl border border-[#E6E1D6] hover:border-zinc-900 overflow-hidden flex flex-col transition-colors cursor-pointer"
               >
                 <div className="relative border-b border-[#E6E1D6]">
-                  <CareerPhoto
-                    career={career}
-                    className="h-28 sm:h-32"
-                    lazy
-                  />
+                  <CareerPhoto career={career} lazy />
                   <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-zinc-950/80 text-white text-[10px] font-bold tabular-nums">
                     #{idx + 1}
                   </span>
-                  {owner && (
+                  {ownerLabel && (
                     <span className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold max-w-[85%] truncate">
-                      {owner}
+                      {ownerLabel}
                     </span>
                   )}
                 </div>
 
-                <div className="p-2.5 flex flex-col gap-0.5 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: career.hex }}
-                    />
-                    <span className="font-display font-bold text-xs sm:text-sm text-zinc-900 truncate">
-                      {career.wheelLabel}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-zinc-500 line-clamp-2 leading-snug">
+                <div className="p-2.5 flex items-center gap-1.5">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
+                    style={{ backgroundColor: career.hex }}
+                  />
+                  <span className="font-display font-bold text-xs sm:text-sm text-zinc-900 truncate">
                     {career.title}
-                  </p>
+                  </span>
                 </div>
               </button>
             );

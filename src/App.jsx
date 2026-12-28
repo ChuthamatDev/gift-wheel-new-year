@@ -1097,6 +1097,9 @@ export function App() {
               segments={segments}
               canSpin={canSpin}
               isSpinning={isSpinning}
+              freezeVisual={
+                isSpinning || Boolean(apiLoadingText) || Boolean(modalResult)
+              }
               onSpinStart={handleSpinStart}
               onTick={playTickSound}
               onSpinComplete={handleSpinComplete}
