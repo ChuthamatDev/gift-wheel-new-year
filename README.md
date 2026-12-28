@@ -25,8 +25,8 @@
 | **Supabase** | `@supabase/supabase-js` `v2.121.0` | Backend-as-a-Service (BaaS) สำหรับเก็บข้อมูลกลางของทุกคน |
 | **PostgreSQL (JSONB)** | Supabase Postgres | ตาราง `public.wheel_state` เก็บรายชื่อ ผลสุ่มสี ผลคัดออก ผู้ชนะ และยอดเบิ้ลรถ |
 | **Supabase Realtime** | WebSocket (`postgres_changes`) | ซิงค์ข้อมูลอัปเดตข้ามทุกมือถือและทุกเบราว์เซอร์แบบเรียลไทม์ |
-| **Row Level Security (RLS) & RPC** | PostgreSQL `SECURITY DEFINER` + `FOR UPDATE` | ล็อกสิทธิ์แก้ตารางตรงๆ และบังคับสิทธิ์ Admin (1 Role 1 คน) ผ่าน `public.app_admins` + RPC |
-| **Supabase Auth** | Email + Password (1 Admin Account) | ยืนยันตัวตน Admin ผ่านหน้าแยก `/admin` สำหรับเพิ่ม/ลบรายชื่อและหมุนจับของขวัญ |
+| **Row Level Security (RLS) & RPC** | PostgreSQL `SECURITY DEFINER` + `pgcrypto` + `FOR UPDATE` | ล็อกสิทธิ์แก้ตารางตรงๆ และบังคับสิทธิ์ Admin 1 Role 1 คนผ่าน bcrypt session token + RPC |
+| **Admin Auth** | `/admin` (Fixed 1 Role, bcrypt in Postgres) | ยืนยันตัวตน Admin ผ่านหน้า `/admin` (`app_admin_credentials` + `app_admin_sessions`) สำหรับเพิ่ม/ลบรายชื่อและหมุนจับของขวัญ |
 | **Web Storage & BroadcastChannel** | `sessionStorage`, `localStorage`, `BroadcastChannel` | เก็บตัวตนประจำแท็บ (`sessionStorage`), cache ข้อมูล และ fallback ออฟไลน์/ข้ามแท็บ |
 
 ### Audio, Media & Social Preview
@@ -116,26 +116,16 @@
 npm install
 ```
 
-### 2. ตั้งค่าฐานข้อมูลและสิทธิ์ Admin บน Supabase
+### 2. ตั้งค่าฐานข้อมูลและสิทธิ์ Admin บน Supabase (Migration v1.0.2)
 1. สร้างโปรเจกต์ใหม่บน [Supabase](https://supabase.com/dashboard)
-2. เปิด **SQL Editor** แล้วรันสคริปต์ทั้งหมดในไฟล์ [`supabase/schema.sql`](./supabase/schema.sql)
-3. สร้างบัญชี Admin 1 คนใน **Authentication → Users → Add user** (ใส่ Email + Password และติ๊ก Auto Confirm User) และแนะนำให้ปิด **Allow new users to sign up** ใน Authentication Settings
-4. กลับไปที่ **SQL Editor** แล้วรันคำสั่งลงทะเบียน Admin 1 คน (แทนที่ด้วยอีเมลของคุณ):
-```sql
-insert into public.app_admins (user_id, email, role)
-select id, email, 'admin'
-from auth.users
-where lower(email) = lower('your-admin-email@example.com')
-on conflict (single_admin_guard) do update
-  set user_id = excluded.user_id,
-      email = excluded.email;
-```
-5. สร้างไฟล์ `.env.local` (คัดลอกจาก `.env.example`) และใส่ค่าจาก **Project Settings → API**:
+2. เปิด **SQL Editor** แล้วรันสคริปต์ทั้งหมดในไฟล์ [`supabase/migrations/20261228132000_v1_0_2_fixed_admin_and_gift_exchange.sql`](./supabase/migrations/20261228132000_v1_0_2_fixed_admin_and_gift_exchange.sql) (หรือ [`supabase/schema.sql`](./supabase/schema.sql))
+   - สคริปต์จะเปิด `pgcrypto`, สร้างตาราง `wheel_state`, `app_admin_credentials`, `app_admin_sessions` (พร้อม fix บัญชี Admin 1 Role 1 คน แบบเข้ารหัส bcrypt) และสร้าง RPC ทั้งหมดให้ครบในครั้งเดียว
+3. สร้างไฟล์ `.env.local` (คัดลอกจาก `.env.example`) และใส่ค่าจาก **Project Settings → API**:
 ```env
 VITE_SUPABASE_URL=https://your-project-id.supabase.co
 VITE_SUPABASE_ANON_KEY=your-supabase-anon-or-publishable-key
 ```
-6. เข้าหน้า **`/admin`** เพื่อเข้าสู่ระบบ Admin สำหรับเพิ่ม/ลบรายชื่อและหมุนวงล้อจับสลากของขวัญ
+4. เข้าหน้า **`/admin`** เพื่อล็อกอิน Admin สำหรับเพิ่ม/ลบรายชื่อและหมุนวงล้อจับสลากของขวัญ
 
 ### 3. รันโหมดพัฒนาและ Build Production
 ```bash

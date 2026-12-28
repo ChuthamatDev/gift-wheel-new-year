@@ -9,7 +9,7 @@ import {
 import { isSupabaseConfigured } from '../../lib/supabaseClient';
 
 export function AdminLoginPage({ onSignIn, onGoHome }) {
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -20,10 +20,10 @@ export function AdminLoginPage({ onSignIn, onGoHome }) {
     if (isSubmitting) return;
     setErrorMsg('');
     setIsSubmitting(true);
-    const res = await onSignIn(email, password);
+    const res = await onSignIn(username, password);
     setIsSubmitting(false);
     if (res.ok) {
-      setEmail('');
+      setUsername('');
       setPassword('');
     } else {
       setErrorMsg(res.message || 'เข้าสู่ระบบไม่สำเร็จ');
@@ -55,24 +55,24 @@ export function AdminLoginPage({ onSignIn, onGoHome }) {
           <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-semibold text-zinc-700">
-                อีเมล Admin
+                ชื่อผู้ใช้ (Username)
               </label>
               <input
-                type="email"
+                type="text"
                 required
                 autoFocus
                 autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 disabled={isSubmitting}
-                placeholder="admin@example.com"
+                placeholder="admin"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] focus:border-zinc-900 focus:bg-white focus:outline-none text-sm text-zinc-900"
               />
             </div>
 
             <div className="flex flex-col gap-1">
               <label className="text-xs font-semibold text-zinc-700">
-                รหัสผ่าน
+                รหัสผ่าน (Password)
               </label>
               <div className="relative">
                 <input

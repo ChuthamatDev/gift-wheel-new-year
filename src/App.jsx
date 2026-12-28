@@ -85,6 +85,7 @@ export function App() {
 
   const {
     isAdmin,
+    adminToken,
     adminEmail,
     isAuthLoading,
     isAdminRoute,
@@ -118,7 +119,7 @@ export function App() {
     incrementHostRev,
     canPersonSpinColor,
     canSpinPrize,
-  } = useSyncedWheelState({ enabled: shouldLoadWheelData });
+  } = useSyncedWheelState({ enabled: shouldLoadWheelData, adminToken });
 
   const { isUnlocked, isTimeReached, isTestUnlocked, remaining } =
     usePrizeUnlockTimer();

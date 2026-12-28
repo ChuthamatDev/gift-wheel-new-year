@@ -115,7 +115,7 @@ function formatThaiTime() {
   });
 }
 
-export function useSyncedWheelState({ enabled = true } = {}) {
+export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
   const [sharedState, setSharedState] = useState(() =>
     isSupabaseConfigured ? DEFAULT_SHARED_STATE : readLocalSharedState()
   );
@@ -335,7 +335,7 @@ export function useSyncedWheelState({ enabled = true } = {}) {
     [sharedState.participants]
   );
 
-  // Admin-only RPC: Add participant (enforced in Postgres via app_admins)
+  // Admin-only RPC: Add participant (verified via p_admin_token in Postgres)
   const addParticipant = useCallback(
     async (rawName) => {
       const name = rawName.trim();
@@ -349,6 +349,7 @@ export function useSyncedWheelState({ enabled = true } = {}) {
           const { data, error } = await supabase.rpc('admin_add_participant', {
             p_room_id: WHEEL_ROOM_ID,
             p_name: name,
+            p_admin_token: adminToken,
           });
 
           if (error || !data) {
@@ -382,10 +383,10 @@ export function useSyncedWheelState({ enabled = true } = {}) {
       });
       return { ok: true, name };
     },
-    [applyAndCacheState]
+    [applyAndCacheState, adminToken]
   );
 
-  // Admin-only RPC: Remove participant (enforced in Postgres via app_admins)
+  // Admin-only RPC: Remove participant (verified via p_admin_token in Postgres)
   const removeParticipant = useCallback(
     async (name) => {
       mutationVersionRef.current += 1;
@@ -398,6 +399,7 @@ export function useSyncedWheelState({ enabled = true } = {}) {
             {
               p_room_id: WHEEL_ROOM_ID,
               p_name: name,
+              p_admin_token: adminToken,
             }
           );
 
@@ -467,7 +469,7 @@ export function useSyncedWheelState({ enabled = true } = {}) {
       }
       return { ok: true };
     },
-    [applyAndCacheState, myIdentity]
+    [applyAndCacheState, myIdentity, adminToken]
   );
 
   // Public RPC: Commit 1 color assignment per participant (atomic FOR UPDATE lock)
@@ -545,6 +547,7 @@ export function useSyncedWheelState({ enabled = true } = {}) {
               p_receiver: receiver,
               p_preferred_giver: preferredGiver || null,
               p_time: time,
+              p_admin_token: adminToken,
             }
           );
 
@@ -605,7 +608,7 @@ export function useSyncedWheelState({ enabled = true } = {}) {
       });
       return { ok: true, receiver, draw };
     },
-    [applyAndCacheState]
+    [applyAndCacheState, adminToken]
   );
 
   // Admin-only RPC: Reset all gift exchange draws (for Admin pre-party testing)
@@ -617,6 +620,7 @@ export function useSyncedWheelState({ enabled = true } = {}) {
       try {
         const { data, error } = await supabase.rpc('admin_reset_gift_draws', {
           p_room_id: WHEEL_ROOM_ID,
+          p_admin_token: adminToken,
         });
 
         if (error || !data) {
@@ -642,7 +646,7 @@ export function useSyncedWheelState({ enabled = true } = {}) {
     const latest = readLocalSharedState();
     applyAndCacheState({ ...latest, giftDraws: {} });
     return { ok: true };
-  }, [applyAndCacheState]);
+  }, [applyAndCacheState, adminToken]);
 
   // Public RPC: Eliminate 1 participant in Grand Prize mode (atomic FOR UPDATE lock)
   const eliminatePrizeParticipant = useCallback(

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 
+const ADMIN_TOKEN_STORAGE_KEY = 'ny_gift_wheel_admin_token_v1';
+
 function checkIsAdminPath() {
   try {
     const clean = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -25,32 +27,32 @@ function replaceToHomePath() {
   }
 }
 
+function readSavedToken() {
+  try {
+    return localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveToken(token) {
+  try {
+    if (token) {
+      localStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 export function useAdminAuth() {
+  const [adminToken, setAdminToken] = useState(readSavedToken);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [adminEmail, setAdminEmail] = useState(null);
+  const [adminUsername, setAdminUsername] = useState(null);
   const [isAuthLoading, setIsAuthLoading] = useState(isSupabaseConfigured);
   const [isAdminRoute, setIsAdminRoute] = useState(checkIsAdminPath);
-
-  const verifySessionIsAdmin = useCallback(async (session) => {
-    if (!supabase || !session?.user) {
-      setIsAdmin(false);
-      setAdminEmail(null);
-      return false;
-    }
-
-    const { data, error } = await supabase.rpc('is_current_user_admin');
-    if (!error && data === true) {
-      setIsAdmin(true);
-      setAdminEmail(session.user.email || 'Admin');
-      return true;
-    }
-
-    // Revoke any non-admin session immediately
-    await supabase.auth.signOut().catch(() => {});
-    setIsAdmin(false);
-    setAdminEmail(null);
-    return false;
-  }, []);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -60,6 +62,7 @@ export function useAdminAuth() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Verify saved admin session token against Supabase DB on mount
   useEffect(() => {
     let active = true;
 
@@ -68,48 +71,53 @@ export function useAdminAuth() {
       return;
     }
 
-    supabase.auth
-      .getSession()
-      .then(async ({ data }) => {
-        if (!active) return;
-        const verified = await verifySessionIsAdmin(data?.session || null);
-        if (!active) return;
-        setIsAuthLoading(false);
+    const token = readSavedToken();
+    if (!token) {
+      setIsAdmin(false);
+      setAdminUsername(null);
+      setIsAuthLoading(false);
+      return;
+    }
 
-        if (verified && checkIsAdminPath()) {
-          replaceToHomePath();
-          setIsAdminRoute(false);
+    supabase
+      .rpc('admin_verify_session', { p_token: token })
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (!error && data === true) {
+          setAdminToken(token);
+          setIsAdmin(true);
+          setAdminUsername('admin');
+          if (checkIsAdminPath()) {
+            replaceToHomePath();
+            setIsAdminRoute(false);
+          }
+        } else {
+          saveToken('');
+          setAdminToken('');
+          setIsAdmin(false);
+          setAdminUsername(null);
         }
       })
       .catch(() => {
         if (!active) return;
-        setIsAuthLoading(false);
-      });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) return;
-      if (!session) {
         setIsAdmin(false);
-        setAdminEmail(null);
-        return;
-      }
-      verifySessionIsAdmin(session);
-    });
+        setAdminUsername(null);
+      })
+      .finally(() => {
+        if (active) setIsAuthLoading(false);
+      });
 
     return () => {
       active = false;
-      subscription?.unsubscribe();
     };
-  }, [verifySessionIsAdmin]);
+  }, []);
 
   const navigateHomeFromAdmin = useCallback(() => {
     replaceToHomePath();
     setIsAdminRoute(false);
   }, []);
 
-  const signInAsAdmin = useCallback(async (email, password) => {
+  const signInAsAdmin = useCallback(async (username, password) => {
     if (!supabase) {
       return {
         ok: false,
@@ -117,60 +125,53 @@ export function useAdminAuth() {
       };
     }
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      return { ok: false, message: 'กรุณากรอกอีเมลและรหัสผ่านให้ครบถ้วน' };
+    const trimmedUser = username.trim();
+    if (!trimmedUser || !password) {
+      return { ok: false, message: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่านให้ครบถ้วน' };
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: trimmedEmail,
-      password,
+    const { data, error } = await supabase.rpc('admin_login', {
+      p_username: trimmedUser,
+      p_password: password,
     });
 
-    if (error || !data?.session) {
-      return { ok: false, message: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' };
-    }
-
-    const { data: isAllowed, error: rpcError } = await supabase.rpc(
-      'is_current_user_admin'
-    );
-
-    if (rpcError) {
-      await supabase.auth.signOut().catch(() => {});
+    if (error) {
+      console.error('[Supabase] admin_login error:', error);
       return {
         ok: false,
         message:
-          'ไม่พบฟังก์ชันตรวจสอบสิทธิ์ Admin กรุณารันสคริปต์ supabase/schema.sql ใน Supabase ก่อน',
+          'ไม่พบฟังก์ชัน admin_login กรุณารันสคริปต์ supabase/schema.sql ล่าสุดใน Supabase SQL Editor ก่อน',
       };
     }
 
-    if (isAllowed !== true) {
-      await supabase.auth.signOut().catch(() => {});
-      return {
-        ok: false,
-        message:
-          'บัญชีนี้ไม่ได้รับสิทธิ์ Admin (ระบบจำกัดสิทธิ์ Admin 1 Role 1 คนเท่านั้น)',
-      };
+    if (!data?.ok || !data?.token) {
+      return { ok: false, message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' };
     }
 
+    saveToken(data.token);
+    setAdminToken(data.token);
     setIsAdmin(true);
-    setAdminEmail(data.session.user.email || trimmedEmail);
+    setAdminUsername(data.username || 'admin');
     replaceToHomePath();
     setIsAdminRoute(false);
     return { ok: true };
   }, []);
 
   const signOutAdmin = useCallback(async () => {
-    if (supabase) {
-      await supabase.auth.signOut().catch(() => {});
+    const token = readSavedToken();
+    if (supabase && token) {
+      await supabase.rpc('admin_logout', { p_token: token }).catch(() => {});
     }
+    saveToken('');
+    setAdminToken('');
     setIsAdmin(false);
-    setAdminEmail(null);
+    setAdminUsername(null);
   }, []);
 
   return {
     isAdmin,
-    adminEmail,
+    adminToken,
+    adminEmail: adminUsername,
     isAuthLoading,
     isAdminRoute,
     navigateHomeFromAdmin,

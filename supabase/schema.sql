@@ -1,4 +1,9 @@
 -- =====================================================================
+-- 0. เปิด pgcrypto สำหรับเข้ารหัสรหัสผ่าน Admin (bcrypt) และสร้าง Session Token
+-- =====================================================================
+create extension if not exists pgcrypto;
+
+-- =====================================================================
 -- 1. ตารางหลักเก็บข้อมูลวงล้อกลางของทุกคน
 -- =====================================================================
 create table if not exists public.wheel_state (
@@ -22,23 +27,36 @@ values (
 on conflict (id) do nothing;
 
 -- =====================================================================
--- 2. ตารางสิทธิ์ Admin (บังคับ 1 Role, 1 คน ด้วย single_admin_guard UNIQUE)
+-- 2. ระบบสิทธิ์ Admin แบบ Fix 1 Role, 1 คน (username: admin)
+--    เก็บ password แบบ bcrypt hash ใน Database (ห้าม anon อ่านตารางตรงๆ)
 -- =====================================================================
-create table if not exists public.app_admins (
-  user_id uuid primary key references auth.users(id) on delete cascade,
-  email text unique not null,
+create table if not exists public.app_admin_credentials (
+  username text primary key,
+  password_hash text not null,
   role text not null default 'admin' check (role = 'admin'),
   single_admin_guard boolean not null default true unique check (single_admin_guard = true),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.app_admin_credentials enable row level security;
+-- ไม่เปิด SELECT/INSERT/UPDATE/DELETE policy ใดๆ ให้ anon/authenticated เลย
+
+insert into public.app_admin_credentials (username, password_hash, role)
+values ('admin', crypt('P@ssw0rd', gen_salt('bf')), 'admin')
+on conflict (single_admin_guard) do update
+  set username = excluded.username,
+      password_hash = excluded.password_hash,
+      updated_at = now();
+
+create table if not exists public.app_admin_sessions (
+  token text primary key,
+  username text not null references public.app_admin_credentials(username) on delete cascade,
+  expires_at timestamptz not null,
   created_at timestamptz not null default now()
 );
 
-alter table public.app_admins enable row level security;
-
-drop policy if exists "Admin can read own row" on public.app_admins;
-create policy "Admin can read own row"
-  on public.app_admins for select
-  to authenticated
-  using (auth.uid() = user_id);
+alter table public.app_admin_sessions enable row level security;
+-- ไม่เปิด policy ให้ client อ่าน/แก้ตาราง session ตรงๆ
 
 -- =====================================================================
 -- 3. ล็อกสิทธิ์ตาราง wheel_state (อ่านได้ทุกคน แต่ห้ามแก้ตารางตรงๆ — ต้องผ่าน RPC เท่านั้น)
@@ -68,25 +86,85 @@ begin
 end $$;
 
 -- =====================================================================
--- 4. ฟังก์ชันตรวจสอบสิทธิ์ Admin ปัจจุบัน
+-- 4. Auth RPCs สำหรับ Admin (Login / Verify / Logout)
 -- =====================================================================
-create or replace function public.is_current_user_admin()
+create or replace function public.admin_login(
+  p_username text,
+  p_password text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_admin record;
+  v_token text;
+begin
+  select username, password_hash, role
+  into v_admin
+  from public.app_admin_credentials
+  where lower(username) = lower(btrim(coalesce(p_username, '')))
+    and role = 'admin'
+  limit 1;
+
+  if v_admin is null or v_admin.password_hash <> crypt(coalesce(p_password, ''), v_admin.password_hash) then
+    return jsonb_build_object('ok', false, 'reason', 'invalid_credentials');
+  end if;
+
+  -- ล้าง session ที่หมดอายุแล้ว
+  delete from public.app_admin_sessions where expires_at <= now();
+
+  v_token := encode(gen_random_bytes(32), 'hex');
+  insert into public.app_admin_sessions (token, username, expires_at)
+  values (v_token, v_admin.username, now() + interval '30 days');
+
+  return jsonb_build_object(
+    'ok', true,
+    'token', v_token,
+    'username', v_admin.username,
+    'role', v_admin.role
+  );
+end;
+$$;
+
+grant execute on function public.admin_login(text, text) to anon, authenticated;
+
+create or replace function public.admin_verify_session(p_token text)
 returns boolean
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select auth.uid() is not null
+  select coalesce(p_token, '') <> ''
     and exists (
       select 1
-      from public.app_admins
-      where user_id = auth.uid()
-        and role = 'admin'
+      from public.app_admin_sessions s
+      join public.app_admin_credentials a on a.username = s.username
+      where s.token = p_token
+        and s.expires_at > now()
+        and a.role = 'admin'
     );
 $$;
 
-grant execute on function public.is_current_user_admin() to anon, authenticated;
+grant execute on function public.admin_verify_session(text) to anon, authenticated;
+
+create or replace function public.admin_logout(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(p_token, '') <> '' then
+    delete from public.app_admin_sessions where token = p_token;
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+grant execute on function public.admin_logout(text) to anon, authenticated;
 
 -- Helper: ล็อกแถวห้องและสร้างค่าเริ่มต้นถ้ายังไม่มี
 create or replace function public._ensure_and_lock_wheel_room(p_room_id text)
@@ -122,11 +200,17 @@ $$;
 revoke all on function public._ensure_and_lock_wheel_room(text) from public, anon, authenticated;
 
 -- =====================================================================
--- 5. Admin-Only RPCs: เพิ่มและลบรายชื่อผู้ร่วมสนุก (ได้ตลอดเวลา เฉพาะ Admin เท่านั้น)
+-- 5. Admin-Only RPCs (ตรวจสิทธิ์ผ่าน p_admin_token ทุกครั้ง)
 -- =====================================================================
+drop function if exists public.admin_add_participant(text, text);
+drop function if exists public.admin_remove_participant(text, text);
+drop function if exists public.admin_commit_gift_draw(text, text, text, text);
+drop function if exists public.admin_reset_gift_draws(text);
+
 create or replace function public.admin_add_participant(
   p_room_id text,
-  p_name text
+  p_name text,
+  p_admin_token text
 )
 returns jsonb
 language plpgsql
@@ -139,7 +223,7 @@ declare
   v_participants jsonb;
   v_next jsonb;
 begin
-  if not public.is_current_user_admin() then
+  if not public.admin_verify_session(p_admin_token) then
     return jsonb_build_object('ok', false, 'reason', 'unauthorized');
   end if;
 
@@ -174,11 +258,12 @@ begin
 end;
 $$;
 
-grant execute on function public.admin_add_participant(text, text) to authenticated;
+grant execute on function public.admin_add_participant(text, text, text) to anon, authenticated;
 
 create or replace function public.admin_remove_participant(
   p_room_id text,
-  p_name text
+  p_name text,
+  p_admin_token text
 )
 returns jsonb
 language plpgsql
@@ -197,7 +282,7 @@ declare
   v_winner jsonb;
   v_next jsonb;
 begin
-  if not public.is_current_user_admin() then
+  if not public.admin_verify_session(p_admin_token) then
     return jsonb_build_object('ok', false, 'reason', 'unauthorized');
   end if;
 
@@ -223,7 +308,6 @@ begin
 
   v_assignments := coalesce(v_state->'assignments', '{}'::jsonb) - p_name;
 
-  -- ลบชื่อออกจากผลจับของขวัญทั้งฝั่งผู้รับและผู้ให้ (กันข้อมูลค้าง)
   v_gift_draws := coalesce(v_state->'giftDraws', '{}'::jsonb);
   select coalesce(jsonb_object_agg(k, val), '{}'::jsonb)
   into v_new_gift_draws
@@ -259,14 +343,14 @@ begin
 end;
 $$;
 
-grant execute on function public.admin_remove_participant(text, text) to authenticated;
+grant execute on function public.admin_remove_participant(text, text, text) to anon, authenticated;
 
--- Admin-Only RPC: หมุนจับของขวัญให้ผู้รับ 1 คน (ห้ามจับได้ของตัวเอง + กัน Deadlock คนสุดท้าย 100%)
 create or replace function public.admin_commit_gift_draw(
   p_room_id text,
   p_receiver text,
   p_preferred_giver text,
-  p_time text
+  p_time text,
+  p_admin_token text
 )
 returns jsonb
 language plpgsql
@@ -287,7 +371,7 @@ declare
   v_draw jsonb;
   v_next jsonb;
 begin
-  if not public.is_current_user_admin() then
+  if not public.admin_verify_session(p_admin_token) then
     return jsonb_build_object('ok', false, 'reason', 'unauthorized');
   end if;
 
@@ -318,14 +402,12 @@ begin
   from jsonb_each(v_gift_draws) as g(k, val)
   where val->>'from' is not null;
 
-  -- คนที่ยังไม่ได้จับของขวัญ (ไม่รวม p_receiver)
   select coalesce(array_agg(p), '{}'::text[])
   into v_undrawn_others
   from jsonb_array_elements_text(v_participants) as p
   where p <> p_receiver
     and not (v_gift_draws ? p);
 
-  -- เจ้าของของขวัญที่ยังเหลือและไม่ใช่ของตัวเอง
   select coalesce(array_agg(p), '{}'::text[])
   into v_valid_givers
   from jsonb_array_elements_text(v_participants) as p
@@ -336,7 +418,7 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'no_gifts_left', 'state', v_state);
   end if;
 
-  -- กัน Deadlock: ถ้าเหลือผู้รับอีกเพียง 1 คนสุดท้าย และของขวัญของคนนั้นยังไม่ออก ต้องให้คนปัจจุบันได้ของคนนั้น
+  -- กัน Deadlock: ถ้าเหลือผู้รับอีก 1 คนสุดท้าย และของขวัญคนนั้นยังไม่ออก ต้องจับได้ของคนนั้น
   if coalesce(array_length(v_undrawn_others, 1), 0) = 1 then
     v_last_other := v_undrawn_others[1];
     if v_last_other = any(v_valid_givers) then
@@ -378,10 +460,12 @@ begin
 end;
 $$;
 
-grant execute on function public.admin_commit_gift_draw(text, text, text, text) to authenticated;
+grant execute on function public.admin_commit_gift_draw(text, text, text, text, text) to anon, authenticated;
 
--- Admin-Only RPC: รีเซ็ตผลจับของขวัญทั้งหมด (สำหรับทดสอบก่อนวันงานจริง)
-create or replace function public.admin_reset_gift_draws(p_room_id text)
+create or replace function public.admin_reset_gift_draws(
+  p_room_id text,
+  p_admin_token text
+)
 returns jsonb
 language plpgsql
 security definer
@@ -391,7 +475,7 @@ declare
   v_state jsonb;
   v_next jsonb;
 begin
-  if not public.is_current_user_admin() then
+  if not public.admin_verify_session(p_admin_token) then
     return jsonb_build_object('ok', false, 'reason', 'unauthorized');
   end if;
 
@@ -406,11 +490,10 @@ begin
 end;
 $$;
 
-grant execute on function public.admin_reset_gift_draws(text) to authenticated;
+grant execute on function public.admin_reset_gift_draws(text, text) to anon, authenticated;
 
 -- =====================================================================
--- 6. Public RPCs: สุ่มสี (1 ครั้ง/คน), คัดออกรางวัลใหญ่พิเศษ และเบิ้ลรถเจ้าภาพ
---    (ใช้ FOR UPDATE ป้องกันการเขียนทับกันข้ามมือถือ และห้ามแก้ participants)
+-- 6. Public RPCs: สุ่มสี (1 ครั้ง/คน), รางวัลใหญ่พิเศษ (ทุกคนหมุนได้), เบิ้ลรถ, สรุปยอด
 -- =====================================================================
 create or replace function public.commit_color_assignment(
   p_room_id text,
@@ -470,7 +553,6 @@ begin
     v_preferred_id := 'sky';
   end if;
 
-  -- เลือกจากสีที่ถูกใช้น้อยที่สุด (1-12 คนไม่ซ้ำสี, เกิน 12 คนวนรอบใหม่อัตโนมัติ)
   with color_usage as (
     select
       c as color_obj,
@@ -630,7 +712,6 @@ $$;
 
 grant execute on function public.increment_host_rev(text) to anon, authenticated;
 
--- Public GET Summary RPC: ส่งเฉพาะตัวเลขสรุปจำนวนคน (ไม่เปิดเผยรายชื่อก่อนผ่านด่านเจ้าภาพ)
 create or replace function public.get_party_summary(p_room_id text default 'new_year_2026')
 returns jsonb
 language plpgsql
@@ -673,18 +754,3 @@ end;
 $$;
 
 grant execute on function public.get_party_summary(text) to anon, authenticated;
-
--- =====================================================================
--- 7. ลงทะเบียน Admin 1 คน (ทำครั้งเดียวหลังสร้าง User ใน Authentication → Users)
---    1) ไปที่ Supabase Dashboard → Authentication → Users → Add user (Create new user)
---    2) ใส่ Email + Password ของคุณ แล้วติ๊ก Auto Confirm User
---    3) แนะนำให้ปิด Signups ใน Authentication → Sign In / Providers → Allow new users to sign up = OFF
---    4) แก้อีเมลด้านล่างให้ตรงกับอีเมลที่คุณสร้าง แล้วเอาคอมเมนต์ -- ออกและกด Run:
--- =====================================================================
--- insert into public.app_admins (user_id, email, role)
--- select id, email, 'admin'
--- from auth.users
--- where lower(email) = lower('your-admin-email@example.com')
--- on conflict (single_admin_guard) do update
---   set user_id = excluded.user_id,
---       email = excluded.email;
