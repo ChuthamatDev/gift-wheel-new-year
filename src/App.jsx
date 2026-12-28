@@ -37,6 +37,11 @@ import { IdentityModal } from './components/IdentityModal';
 import { ResultModal } from './components/ResultModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
+import { ColorThemeModal } from './components/ColorThemeModal';
+import {
+  ApiLoadingOverlay,
+  InitialLoadingScreen,
+} from './components/LoadingOverlay';
 import { HostShowcaseCard } from './components/HostShowcaseCard';
 import { HostPosterModal } from './components/HostPosterModal';
 import hostPhoto from '../image/p-tor.jpg';
@@ -51,6 +56,8 @@ export function App() {
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
   const [modalResult, setModalResult] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
+  const [previewTheme, setPreviewTheme] = useState(null);
+  const [authActionLoadingText, setAuthActionLoadingText] = useState('');
   const [toasts, setToasts] = useState([]);
   const [hostQuote, setHostQuote] = useState(HOST_SONG_A_QUOTES[0]);
   const [isHostPosterOpen, setIsHostPosterOpen] = useState(false);
@@ -74,6 +81,8 @@ export function App() {
     prizeWinner,
     hostRevCount,
     syncStatus,
+    isInitialLoading,
+    apiLoadingText,
     myIdentity,
     setMyIdentity,
     addParticipant,
@@ -88,6 +97,7 @@ export function App() {
   const {
     isAdmin,
     adminEmail,
+    isAuthLoading,
     isAdminModalOpen,
     closeAdminModal,
     signInAsAdmin,
@@ -333,8 +343,13 @@ export function App() {
   );
 
   const handleAdminSignOut = useCallback(async () => {
-    await signOutAdmin();
-    showToast('ออกจากระบบ Admin แล้ว', 'info');
+    setAuthActionLoadingText('กำลังออกจากระบบ Admin...');
+    try {
+      await signOutAdmin();
+      showToast('ออกจากระบบ Admin แล้ว', 'info');
+    } finally {
+      setAuthActionLoadingText('');
+    }
   }, [signOutAdmin, showToast]);
 
   const handleRequestAddParticipant = (name, onAfterAdd) => {
@@ -397,11 +412,16 @@ export function App() {
     });
   };
 
-  const tickerText = `งบของขวัญ 150 บาท/ท่าน • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ) • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
+  const tickerText = `งบของขวัญ 150 บาท/ท่าน • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ) • ต้องการเพิ่ม/ลบ/แก้ไขรายชื่อ ติดต่อ Admin แพรว • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
+
+  if (isInitialLoading || isAuthLoading) {
+    return <InitialLoadingScreen />;
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-zinc-900 flex flex-col">
       <ConfettiOverlay ref={confettiRef} />
+      <ApiLoadingOverlay text={apiLoadingText || authActionLoadingText} />
 
       {/* Toast Container */}
       <div className="fixed bottom-5 right-5 z-[65] flex flex-col gap-2 pointer-events-none">
@@ -554,15 +574,24 @@ export function App() {
                         : 'ยังไม่ได้เลือกชื่อ'}
                     </span>
                     {myAssignedColor && (
-                      <span
-                        className="px-2 py-0.5 rounded-md text-xs font-bold border border-black/15"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewTheme({
+                            name: myIdentity,
+                            color: myAssignedColor,
+                            isMe: true,
+                          })
+                        }
+                        title="กดเพื่อดูธีมสีของคุณ"
+                        className="px-2 py-0.5 rounded-md text-xs font-bold border border-black/15 cursor-pointer hover:opacity-90 transition-opacity"
                         style={{
                           backgroundColor: myAssignedColor.hex,
                           color: myAssignedColor.text,
                         }}
                       >
                         ได้{myAssignedColor.name}แล้ว
-                      </span>
+                      </button>
                     )}
                   </div>
                   <p className="text-xs text-zinc-500 mt-1">
@@ -640,6 +669,7 @@ export function App() {
                   isAdmin={isAdmin}
                   onRequestAdd={handleRequestAddParticipant}
                   onRequestDelete={handleRequestDeleteParticipant}
+                  onPreviewTheme={setPreviewTheme}
                   onToast={showToast}
                 />
                 <HostShowcaseCard
@@ -789,6 +819,12 @@ export function App() {
         isOpen={isAdminModalOpen}
         onClose={closeAdminModal}
         onSignIn={handleAdminSignIn}
+      />
+
+      {/* Tap-to-View Color Theme Modal */}
+      <ColorThemeModal
+        personTheme={previewTheme}
+        onClose={() => setPreviewTheme(null)}
       />
 
       {/* Pre-cued Host Poster Modal + Instant YouTube Player (01:08) */}

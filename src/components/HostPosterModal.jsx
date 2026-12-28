@@ -260,7 +260,7 @@ export const HostPosterModal = forwardRef(function HostPosterModal(
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-zinc-950 text-white w-full max-w-md rounded-2xl border-2 border-amber-400 overflow-hidden my-auto transition-transform duration-200 ${
+        className={`bg-zinc-950 text-white w-full max-w-[350px] sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border-2 border-amber-400 my-auto transition-transform duration-200 ${
           isOpen ? 'scale-100' : 'scale-95'
         }`}
       >
@@ -284,12 +284,12 @@ export const HostPosterModal = forwardRef(function HostPosterModal(
         </div>
 
         {/* Full Uncropped Photo */}
-        <div className="relative bg-black flex items-center justify-center max-h-[34vh] overflow-hidden">
+        <div className="relative bg-black flex items-center justify-center max-h-[26vh] sm:max-h-[32vh] overflow-hidden">
           <img
             key={`poster-${shakeKey}`}
             src={hostPhoto}
             alt="รูปเจ้าภาพเต็มตัว"
-            className={`w-full max-h-[34vh] object-contain ${
+            className={`w-full max-h-[26vh] sm:max-h-[32vh] object-contain ${
               shakeKey > 0 ? 'animate-rev-shake' : ''
             }`}
           />

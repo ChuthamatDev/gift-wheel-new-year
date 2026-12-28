@@ -1,4 +1,4 @@
-import { Info, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Eye, Info, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 export function ColorResultsPanel({
@@ -9,6 +9,7 @@ export function ColorResultsPanel({
   isAdmin,
   onRequestAdd,
   onRequestDelete,
+  onPreviewTheme,
   onToast,
 }) {
   const [newName, setNewName] = useState('');
@@ -80,7 +81,25 @@ export function ColorResultsPanel({
           return (
             <div
               key={name}
-              className={`flex items-center justify-between gap-2 px-2.5 sm:px-3 py-2 rounded-xl border ${
+              onClick={() => {
+                if (assigned) {
+                  onPreviewTheme({ name, color: assigned, isMe });
+                }
+              }}
+              role={assigned ? 'button' : undefined}
+              tabIndex={assigned ? 0 : undefined}
+              onKeyDown={(e) => {
+                if (assigned && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  onPreviewTheme({ name, color: assigned, isMe });
+                }
+              }}
+              title={
+                assigned ? `กดเพื่อดูธีมสีของ ${name} (${assigned.name})` : undefined
+              }
+              className={`flex items-center justify-between gap-2 px-2.5 sm:px-3 py-2 rounded-xl border transition-colors ${
+                assigned ? 'cursor-pointer hover:border-zinc-900' : ''
+              } ${
                 isMe
                   ? 'bg-amber-50/70 border-amber-400'
                   : assigned
@@ -118,7 +137,8 @@ export function ColorResultsPanel({
                     }}
                   >
                     <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3 opacity-75" />
-                    {assigned.name}
+                    <span>{assigned.name}</span>
+                    <Eye className="w-2.5 h-2.5 sm:w-3 sm:h-3 opacity-75 hidden sm:inline" />
                   </span>
                 ) : (
                   <span className="text-[11px] sm:text-xs text-zinc-400 italic">
@@ -130,7 +150,10 @@ export function ColorResultsPanel({
                   <button
                     type="button"
                     disabled={isSpinning}
-                    onClick={() => onRequestDelete(name)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRequestDelete(name);
+                    }}
                     title={`ลบ ${name}`}
                     className="p-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >

@@ -107,6 +107,10 @@ export function useSyncedWheelState() {
   const [syncStatus, setSyncStatus] = useState(() =>
     isSupabaseConfigured ? 'connecting' : 'local'
   ); // 'connecting' | 'cloud' | 'local' | 'error'
+  const [isInitialLoading, setIsInitialLoading] = useState(
+    () => isSupabaseConfigured
+  );
+  const [apiLoadingText, setApiLoadingText] = useState('');
 
   const channelRef = useRef(null);
   const sharedStateRef = useRef(sharedState);
@@ -146,30 +150,41 @@ export function useSyncedWheelState() {
 
   // Read authoritative state from Supabase (public SELECT only; all writes go through secure RPCs)
   const fetchSupabaseState = useCallback(async () => {
-    if (!supabase) return null;
-    const reqVersion = mutationVersionRef.current;
-
-    const { data, error } = await supabase
-      .from(WHEEL_TABLE)
-      .select('state')
-      .eq('id', WHEEL_ROOM_ID)
-      .maybeSingle();
-
-    if (error) {
-      console.error('[Supabase] Failed to fetch wheel_state:', error);
-      setSyncStatus('error');
+    if (!supabase) {
+      setIsInitialLoading(false);
       return null;
     }
+    const reqVersion = mutationVersionRef.current;
 
-    setSyncStatus('cloud');
-    const normalized = data?.state
-      ? normalizeSharedState(data.state)
-      : DEFAULT_SHARED_STATE;
+    try {
+      const { data, error } = await supabase
+        .from(WHEEL_TABLE)
+        .select('state')
+        .eq('id', WHEEL_ROOM_ID)
+        .maybeSingle();
 
-    if (reqVersion === mutationVersionRef.current) {
-      applyAndCacheState(normalized);
+      if (error) {
+        console.error('[Supabase] Failed to fetch wheel_state:', error);
+        setSyncStatus('error');
+        return null;
+      }
+
+      setSyncStatus('cloud');
+      const normalized = data?.state
+        ? normalizeSharedState(data.state)
+        : DEFAULT_SHARED_STATE;
+
+      if (reqVersion === mutationVersionRef.current) {
+        applyAndCacheState(normalized);
+      }
+      return normalized;
+    } catch (err) {
+      console.error('[Supabase] Unexpected fetch error:', err);
+      setSyncStatus('error');
+      return null;
+    } finally {
+      setIsInitialLoading(false);
     }
-    return normalized;
   }, [applyAndCacheState]);
 
   // Subscribe to Supabase Realtime + backup polling + focus refetch + local BroadcastChannel
@@ -302,26 +317,31 @@ export function useSyncedWheelState() {
       mutationVersionRef.current += 1;
 
       if (supabase) {
-        const { data, error } = await supabase.rpc('admin_add_participant', {
-          p_room_id: WHEEL_ROOM_ID,
-          p_name: name,
-        });
+        setApiLoadingText(`กำลังเพิ่มรายชื่อ "${name}"...`);
+        try {
+          const { data, error } = await supabase.rpc('admin_add_participant', {
+            p_room_id: WHEEL_ROOM_ID,
+            p_name: name,
+          });
 
-        if (error || !data) {
-          console.error('[Supabase] admin_add_participant error:', error);
-          const isPermError =
-            error?.code === '42501' ||
-            error?.message?.toLowerCase().includes('permission');
-          return {
-            ok: false,
-            reason: isPermError ? 'unauthorized' : 'network_error',
-          };
-        }
+          if (error || !data) {
+            console.error('[Supabase] admin_add_participant error:', error);
+            const isPermError =
+              error?.code === '42501' ||
+              error?.message?.toLowerCase().includes('permission');
+            return {
+              ok: false,
+              reason: isPermError ? 'unauthorized' : 'network_error',
+            };
+          }
 
-        if (data.state) {
-          applyAndCacheState(data.state);
+          if (data.state) {
+            applyAndCacheState(data.state);
+          }
+          return data;
+        } finally {
+          setApiLoadingText('');
         }
-        return data;
       }
 
       // Offline local fallback (only when Supabase is not configured)
@@ -344,34 +364,42 @@ export function useSyncedWheelState() {
       mutationVersionRef.current += 1;
 
       if (supabase) {
-        const { data, error } = await supabase.rpc('admin_remove_participant', {
-          p_room_id: WHEEL_ROOM_ID,
-          p_name: name,
-        });
+        setApiLoadingText(`กำลังลบรายชื่อ "${name}"...`);
+        try {
+          const { data, error } = await supabase.rpc(
+            'admin_remove_participant',
+            {
+              p_room_id: WHEEL_ROOM_ID,
+              p_name: name,
+            }
+          );
 
-        if (error || !data) {
-          console.error('[Supabase] admin_remove_participant error:', error);
-          const isPermError =
-            error?.code === '42501' ||
-            error?.message?.toLowerCase().includes('permission');
-          return {
-            ok: false,
-            reason: isPermError ? 'unauthorized' : 'network_error',
-          };
-        }
-
-        if (data.state) {
-          applyAndCacheState(data.state);
-        }
-        if (data.ok && myIdentity === name) {
-          try {
-            sessionStorage.removeItem(SESSION_IDENTITY_KEY);
-          } catch {
-            // Ignore
+          if (error || !data) {
+            console.error('[Supabase] admin_remove_participant error:', error);
+            const isPermError =
+              error?.code === '42501' ||
+              error?.message?.toLowerCase().includes('permission');
+            return {
+              ok: false,
+              reason: isPermError ? 'unauthorized' : 'network_error',
+            };
           }
-          setMyIdentityState(null);
+
+          if (data.state) {
+            applyAndCacheState(data.state);
+          }
+          if (data.ok && myIdentity === name) {
+            try {
+              sessionStorage.removeItem(SESSION_IDENTITY_KEY);
+            } catch {
+              // Ignore
+            }
+            setMyIdentityState(null);
+          }
+          return data;
+        } finally {
+          setApiLoadingText('');
         }
-        return data;
       }
 
       // Offline local fallback
@@ -414,21 +442,26 @@ export function useSyncedWheelState() {
       mutationVersionRef.current += 1;
 
       if (supabase) {
-        const { data, error } = await supabase.rpc('commit_color_assignment', {
-          p_room_id: WHEEL_ROOM_ID,
-          p_person: person,
-          p_preferred_color: preferredColor,
-        });
+        setApiLoadingText(`กำลังบันทึกผลสุ่มสีของ "${person}"...`);
+        try {
+          const { data, error } = await supabase.rpc('commit_color_assignment', {
+            p_room_id: WHEEL_ROOM_ID,
+            p_person: person,
+            p_preferred_color: preferredColor,
+          });
 
-        if (error || !data) {
-          console.error('[Supabase] commit_color_assignment error:', error);
-          return { ok: false, reason: 'network_error' };
-        }
+          if (error || !data) {
+            console.error('[Supabase] commit_color_assignment error:', error);
+            return { ok: false, reason: 'network_error' };
+          }
 
-        if (data.state) {
-          applyAndCacheState(data.state);
+          if (data.state) {
+            applyAndCacheState(data.state);
+          }
+          return data;
+        } finally {
+          setApiLoadingText('');
         }
-        return data;
       }
 
       // Offline local fallback
@@ -483,25 +516,33 @@ export function useSyncedWheelState() {
       const time = formatThaiTime();
 
       if (supabase) {
-        const { data, error } = await supabase.rpc(
-          'eliminate_prize_participant',
-          {
-            p_room_id: WHEEL_ROOM_ID,
-            p_eliminated_name: eliminatedName,
-            p_roast: roast,
-            p_time: time,
+        setApiLoadingText('กำลังบันทึกผลคัดออกรางวัลใหญ่พิเศษ...');
+        try {
+          const { data, error } = await supabase.rpc(
+            'eliminate_prize_participant',
+            {
+              p_room_id: WHEEL_ROOM_ID,
+              p_eliminated_name: eliminatedName,
+              p_roast: roast,
+              p_time: time,
+            }
+          );
+
+          if (error || !data) {
+            console.error(
+              '[Supabase] eliminate_prize_participant error:',
+              error
+            );
+            return { ok: false, reason: 'network_error' };
           }
-        );
 
-        if (error || !data) {
-          console.error('[Supabase] eliminate_prize_participant error:', error);
-          return { ok: false, reason: 'network_error' };
+          if (data.state) {
+            applyAndCacheState(data.state);
+          }
+          return data;
+        } finally {
+          setApiLoadingText('');
         }
-
-        if (data.state) {
-          applyAndCacheState(data.state);
-        }
-        return data;
       }
 
       // Offline local fallback
@@ -602,6 +643,8 @@ export function useSyncedWheelState() {
     prizeWinner: sharedState.prizeWinner,
     hostRevCount: sharedState.hostRevCount,
     syncStatus,
+    isInitialLoading,
+    apiLoadingText,
     myIdentity,
     setMyIdentity,
     addParticipant,

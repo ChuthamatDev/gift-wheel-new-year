@@ -17,8 +17,8 @@ export function ConfirmModal({ confirmState, onConfirm, onCancel }) {
     confirmState;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/55">
-      <div className="modal-pop bg-white w-full max-w-sm rounded-2xl border-2 border-zinc-900 p-6 text-center">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/55">
+      <div className="modal-pop bg-white w-full max-w-[320px] sm:max-w-sm max-h-[88dvh] overflow-y-auto rounded-2xl border-2 border-zinc-900 p-5 sm:p-6 text-center">
         <div
           className={`w-12 h-12 mx-auto mb-3 rounded-xl border flex items-center justify-center ${
             variant === 'danger'

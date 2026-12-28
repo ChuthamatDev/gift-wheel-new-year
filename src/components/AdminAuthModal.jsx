@@ -39,11 +39,11 @@ export function AdminAuthModal({ isOpen, onClose, onSignIn }) {
   return (
     <div
       onClick={() => !isSubmitting && onClose()}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/60"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/60"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="modal-pop bg-white w-full max-w-sm rounded-2xl border-2 border-zinc-900 p-6"
+        className="modal-pop bg-white w-full max-w-[330px] sm:max-w-sm max-h-[88dvh] overflow-y-auto rounded-2xl border-2 border-zinc-900 p-5 sm:p-6"
       >
         <div className="flex items-start justify-between gap-3 mb-4">
           <div>
