@@ -51,11 +51,11 @@ export const HostPosterModal = forwardRef(function HostPosterModal(
         player.mute();
       }
     } catch {
-      // Ignore player state errors
+      // Ignore
     }
   }, [soundEnabled]);
 
-  // Pre-load & pre-cue YouTube player once on page mount so click plays instantaneously
+  // Pre-load & pre-cue off-screen 200x200 YouTube Player (audio-only UX, zero visual clutter)
   useEffect(() => {
     let destroyed = false;
 
@@ -64,13 +64,12 @@ export const HostPosterModal = forwardRef(function HostPosterModal(
         if (destroyed || !playerHostRef.current) return;
 
         playerRef.current = new YT.Player(playerHostRef.current, {
-          width: '100%',
-          height: '100%',
+          width: '200',
+          height: '200',
           videoId: HOST_SONG.youtubeId,
           playerVars: {
             start: HOST_SONG.startSeconds,
             rel: 0,
-            modestbranding: 1,
             playsinline: 1,
             enablejsapi: 1,
             origin: window.location.origin,
@@ -147,7 +146,7 @@ export const HostPosterModal = forwardRef(function HostPosterModal(
     };
   }, []);
 
-  // Expose synchronous play/pause controls called directly inside click handler to preserve user gesture!
+  // Synchronous trigger inside click handler to preserve browser audio autoplay gesture
   useImperativeHandle(ref, () => ({
     playFromHook() {
       const player = playerRef.current;
@@ -238,7 +237,7 @@ export const HostPosterModal = forwardRef(function HostPosterModal(
 
     const popId = `${Date.now()}-${Math.random()}`;
     const word = pickRevPopWord();
-    const leftPct = 25 + Math.floor(Math.random() * 50);
+    const leftPct = 22 + Math.floor(Math.random() * 56);
     setPopWords((prev) => [...prev.slice(-4), { id: popId, word, leftPct }]);
     setTimeout(() => {
       setPopWords((prev) => prev.filter((item) => item.id !== popId));
@@ -249,142 +248,182 @@ export const HostPosterModal = forwardRef(function HostPosterModal(
     playerStatus === 'playing' || playerStatus === 'buffering';
 
   return (
-    <div
-      onClick={handleClose}
-      aria-hidden={!isOpen}
-      className={`fixed inset-0 flex items-center justify-center p-3 sm:p-4 overflow-y-auto transition-opacity duration-200 ${
-        isOpen
-          ? 'z-50 opacity-100 pointer-events-auto bg-zinc-950/75'
-          : '-z-10 opacity-0 pointer-events-none bg-transparent'
-      }`}
-    >
+    <>
+      {/* Hidden off-screen 200x200 YouTube Player (keeps audio working without cluttering UI) */}
       <div
-        onClick={(e) => e.stopPropagation()}
-        className={`bg-zinc-950 text-white w-full max-w-[350px] sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border-2 border-amber-400 my-auto transition-transform duration-200 ${
-          isOpen ? 'scale-100' : 'scale-95'
-        }`}
+        aria-hidden="true"
+        className="fixed -left-[9999px] top-0 w-[200px] h-[200px] opacity-0 pointer-events-none overflow-hidden"
       >
-        {/* Top Bar */}
-        <div className="px-4 py-2.5 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="px-2 py-0.5 rounded bg-amber-400 text-zinc-950 text-xs font-bold shrink-0">
-              โปสเตอร์เจ้าภาพ
-            </span>
-            <span className="text-xs font-semibold text-amber-300 truncate">
-              {rank}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+        <div ref={playerHostRef} className="w-[200px] h-[200px]" />
+      </div>
+
+      {/* Compact Cheeky Host Poster Modal */}
+      {isOpen && (
+        <div
+          onClick={handleClose}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/75"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="modal-pop bg-zinc-950 text-white w-full max-w-[340px] sm:max-w-[390px] max-h-[90dvh] overflow-y-auto rounded-2xl border-2 border-amber-400"
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Full Uncropped Photo */}
-        <div className="relative bg-black flex items-center justify-center max-h-[26vh] sm:max-h-[32vh] overflow-hidden">
-          <img
-            key={`poster-${shakeKey}`}
-            src={hostPhoto}
-            alt="รูปเจ้าภาพเต็มตัว"
-            className={`w-full max-h-[26vh] sm:max-h-[32vh] object-contain ${
-              shakeKey > 0 ? 'animate-rev-shake' : ''
-            }`}
-          />
-          {popWords.map((item) => (
-            <span
-              key={`poster-${item.id}`}
-              style={{ left: `${item.leftPct}%` }}
-              className="animate-pop-float pointer-events-none absolute top-6 z-20 px-3 py-1 rounded-lg bg-amber-400 border-2 border-zinc-950 text-zinc-950 text-sm font-bold whitespace-nowrap"
-            >
-              {item.word}
-            </span>
-          ))}
-        </div>
-
-        {/* Pre-Cued YouTube Player (aspect-video >= 200px tall so YouTube never blocks playback!) */}
-        <div className="px-4 pt-3 pb-2 bg-zinc-900 border-t border-zinc-800">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300 min-w-0">
-              {playerStatus === 'buffering' || playerStatus === 'loading' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : (
-                <Music className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span className="truncate">
-                {HOST_SONG.title} ({HOST_SONG.startLabel})
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
+            {/* Top Bar */}
+            <div className="px-3.5 py-2.5 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="px-2 py-0.5 rounded bg-amber-400 text-zinc-950 text-[11px] font-bold shrink-0">
+                  โปสเตอร์เจ้าภาพ
+                </span>
+                <span className="text-xs font-semibold text-amber-300 truncate">
+                  {rank}
+                </span>
+              </div>
               <button
                 type="button"
-                onClick={handleTogglePlay}
-                className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-semibold text-white inline-flex items-center gap-1 transition-colors cursor-pointer"
+                onClick={handleClose}
+                aria-label="ปิดหน้าต่าง"
+                className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
               >
-                {isPlayingOrBuffering ? (
-                  <>
-                    <Square className="w-3 h-3 fill-current" />
-                    <span>หยุด</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-3 h-3 fill-current" />
-                    <span>เล่น {HOST_SONG.startLabel}</span>
-                  </>
-                )}
+                <X className="w-4 h-4" />
               </button>
-              <a
-                href={HOST_SONG.watchUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="เปิดใน YouTube"
-                className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+            </div>
+
+            {/* Big Spotlight Host Photo — Tap photo to rev too! */}
+            <div
+              onClick={handleRevInsideModal}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleRevInsideModal();
+                }
+              }}
+              title="แตะที่รูปเพื่อเบิ้ลรถให้เจ้าภาพ!"
+              className="relative bg-black flex items-center justify-center cursor-pointer select-none overflow-hidden"
+            >
+              <img
+                key={`poster-${shakeKey}`}
+                src={hostPhoto}
+                alt="รูปเจ้าภาพเต็มตัว"
+                className={`w-full max-h-[46vh] sm:max-h-[50vh] object-contain ${
+                  shakeKey > 0 ? 'animate-rev-shake' : ''
+                }`}
+              />
+
+              {/* Cheeky corner sticker */}
+              <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-amber-400 border border-zinc-950 text-zinc-950 text-[10px] font-bold -rotate-3">
+                ทรงเอตัวจริง
+              </span>
+              <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-zinc-950/85 border border-zinc-700 text-zinc-200 text-[10px] font-medium">
+                แตะรูปเพื่อเบิ้ล!
+              </span>
+
+              {popWords.map((item) => (
+                <span
+                  key={`poster-${item.id}`}
+                  style={{ left: `${item.leftPct}%` }}
+                  className="animate-pop-float pointer-events-none absolute top-10 z-20 px-3 py-1 rounded-lg bg-amber-400 border-2 border-zinc-950 text-zinc-950 text-sm font-bold whitespace-nowrap"
+                >
+                  {item.word}
+                </span>
+              ))}
+            </div>
+
+            {/* Sleek Audio-Only Mini Bar (no giant video box!) */}
+            <div className="px-3.5 py-2 bg-zinc-900 border-y border-zinc-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {playerStatus === 'playing' ? (
+                  <span
+                    className="inline-flex items-end gap-[2px] h-3.5 shrink-0"
+                    aria-hidden="true"
+                  >
+                    <span className="w-[3px] h-full bg-amber-400 rounded-full origin-bottom animate-eq-1" />
+                    <span className="w-[3px] h-full bg-amber-400 rounded-full origin-bottom animate-eq-2" />
+                    <span className="w-[3px] h-full bg-amber-400 rounded-full origin-bottom animate-eq-3" />
+                  </span>
+                ) : playerStatus === 'buffering' || playerStatus === 'loading' ? (
+                  <Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin shrink-0" />
+                ) : (
+                  <Music className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-amber-300 truncate">
+                    {HOST_SONG.title}
+                  </p>
+                  <p className="text-[10px] text-zinc-400">
+                    {playerStatus === 'playing'
+                      ? `กำลังเล่นท่อน ${HOST_SONG.startLabel}`
+                      : playerStatus === 'buffering' || playerStatus === 'loading'
+                        ? 'กำลังโหลดเสียงเพลง...'
+                        : `กดเล่นเพื่อฟังท่อน ${HOST_SONG.startLabel}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleTogglePlay}
+                  className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] font-semibold text-white inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  {isPlayingOrBuffering ? (
+                    <>
+                      <Square className="w-2.5 h-2.5 fill-current" />
+                      <span>หยุด</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-2.5 h-2.5 fill-current" />
+                      <span>เล่น</span>
+                    </>
+                  )}
+                </button>
+                <a
+                  href={HOST_SONG.watchUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="เปิดใน YouTube"
+                  className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+
+            {/* Song-A Quote & Actions */}
+            <div className="p-3.5 sm:p-4 flex flex-col gap-3 bg-zinc-950">
+              <div className="text-center">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-400 mb-1">
+                  คำคมทรงเอ • {EVENT_INFO.venue}
+                </p>
+                <p className="font-display text-sm font-bold text-white leading-snug">
+                  “{quote}”
+                </p>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleRevInsideModal}
+                  className="flex-1 py-2.5 px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-display font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <Flame className="w-4 h-4 shrink-0" />
+                  <span>เบิ้ลรถให้เจ้าภาพ ({hostRevCount})</span>
+                </button>
+                <a
+                  href={EVENT_INFO.hostUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="py-2.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white text-sm font-medium inline-flex items-center gap-1.5 transition-colors shrink-0"
+                >
+                  <Instagram className="w-4 h-4 text-pink-400" />
+                  <span>IG</span>
+                </a>
+              </div>
             </div>
           </div>
-
-          <div className="w-full aspect-video min-h-[200px] rounded-xl overflow-hidden border border-zinc-800 bg-black">
-            <div ref={playerHostRef} className="w-full h-full" />
-          </div>
         </div>
-
-        {/* Quote & Actions */}
-        <div className="p-4 flex flex-col gap-3 bg-zinc-950">
-          <div className="text-center">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400 mb-1">
-              คำคมทรงเอ • {EVENT_INFO.venue}
-            </p>
-            <p className="font-display text-sm sm:text-base font-bold text-white leading-snug">
-              “{quote}”
-            </p>
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleRevInsideModal}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-display font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-2"
-            >
-              <Flame className="w-4 h-4" />
-              <span>เบิ้ลรถให้เจ้าภาพ ({hostRevCount})</span>
-            </button>
-            <a
-              href={EVENT_INFO.hostUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="py-2.5 px-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white text-sm font-medium inline-flex items-center gap-1.5 transition-colors shrink-0"
-            >
-              <Instagram className="w-4 h-4 text-pink-400" />
-              <span>IG</span>
-            </a>
-          </div>
-        </div>
-      </div>
-    </div>
+      )}
+    </>
   );
 });
