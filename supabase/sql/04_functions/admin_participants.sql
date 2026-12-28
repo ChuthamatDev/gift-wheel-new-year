@@ -87,6 +87,7 @@ declare
   v_participants jsonb;
   v_new_participants jsonb;
   v_assignments jsonb;
+  v_career_assignments jsonb;
   v_gift_draws jsonb;
   v_new_gift_draws jsonb;
   v_eliminated jsonb;
@@ -129,6 +130,7 @@ begin
   where elem <> p_name;
 
   v_assignments := coalesce(v_state->'assignments', '{}'::jsonb) - p_name;
+  v_career_assignments := coalesce(v_state->'careerAssignments', '{}'::jsonb) - p_name;
 
   v_gift_draws := coalesce(v_state->'giftDraws', '{}'::jsonb);
   select coalesce(jsonb_object_agg(k, val), '{}'::jsonb)
@@ -173,6 +175,7 @@ begin
     || jsonb_build_object(
       'participants', v_new_participants,
       'assignments', v_assignments,
+      'careerAssignments', v_career_assignments,
       'giftDraws', v_new_gift_draws,
       'prizeEliminated', v_new_eliminated,
       'prizeWinner', coalesce(v_winner, 'null'::jsonb)

@@ -126,23 +126,36 @@ export function WheelCanvas({
       ctx.fillStyle = seg.text;
 
       const fontSize = Math.max(
-        11,
-        Math.min(20, radius * (count >= 10 ? 0.088 : count <= 4 ? 0.13 : 0.105))
+        10,
+        Math.min(
+          20,
+          radius *
+            (count >= 16
+              ? 0.068
+              : count >= 10
+                ? 0.088
+                : count <= 4
+                  ? 0.13
+                  : 0.105)
+        )
       );
       ctx.font = `700 ${fontSize}px "IBM Plex Sans Thai", sans-serif`;
-      ctx.fillText(seg.label, radius - 18, 0, Math.max(48, radius - 66));
+      const textInset = count >= 16 ? 13 : 18;
+      const maxLabelWidth = Math.max(48, radius - (count >= 16 ? 56 : 66));
+      ctx.fillText(seg.label, radius - textInset, 0, maxLabelWidth);
       ctx.restore();
     }
 
     // Perimeter pins
+    const pegRadius = count >= 16 ? 3 : 4;
     for (let i = 0; i < count; i++) {
       const pegAngle = currentRotation + i * arc;
-      const px = cx + (radius - 7) * Math.cos(pegAngle);
-      const py = cy + (radius - 7) * Math.sin(pegAngle);
+      const px = cx + (radius - 6) * Math.cos(pegAngle);
+      const py = cy + (radius - 6) * Math.sin(pegAngle);
 
       ctx.save();
       ctx.beginPath();
-      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.arc(px, py, pegRadius, 0, Math.PI * 2);
       ctx.fillStyle = '#FAF8F5';
       ctx.fill();
       ctx.lineWidth = 1.5;

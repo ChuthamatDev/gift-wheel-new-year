@@ -1,6 +1,7 @@
 -- =====================================================================
 -- Public Wheel RPCs
 -- - commit_color_assignment: 1 permanent color spin per participant (12-color pool)
+-- - commit_career_assignment: 1 permanent costume career spin per participant (20-career pool)
 -- - eliminate_prize_participant: open Grand Prize Last-Person-Standing elimination
 -- - increment_host_rev: atomic host motorcycle rev counter
 -- - get_party_summary: aggregate count-only summary for the Host Welcome Gate
@@ -104,6 +105,109 @@ end;
 $$;
 
 grant execute on function public.commit_color_assignment(text, text, jsonb) to anon, authenticated;
+
+create or replace function public.commit_career_assignment(
+  p_room_id text,
+  p_person text,
+  p_preferred_career jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_participants jsonb;
+  v_career_assignments jsonb;
+  v_all_careers jsonb := '[
+    {"id":"roti_bang","wheelLabel":"อาบังโรตี","title":"อาบังขายโรตี-ถั่วตัด"},
+    {"id":"bollywood_maharaja","wheelLabel":"อินเดียสายแดนซ์","title":"มหาราชาอินเดียสายแดนซ์"},
+    {"id":"song_a_kratom","wheelLabel":"ทรงเอน้ำท่อม","title":"ทรงเอพ่อค้าน้ำท่อมในตำนาน"},
+    {"id":"dubai_sheikh","wheelLabel":"เศรษฐีดูไบ","title":"ชีคเศรษฐีดูไบ บ่อน้ำมัน"},
+    {"id":"arab_tycoon","wheelLabel":"อาหรับสายเปย์","title":"ท่านชีคอาหรับสายเปย์"},
+    {"id":"village_exorcist","wheelLabel":"หมอผีสายมู","title":"อาจารย์คง หมอผีบ้านแปดอุ้ม"},
+    {"id":"somtam_queen","wheelLabel":"แม่ค้าส้มตำ","title":"แม่ค้าส้มตำปูปลาร้าปากแจ๋ว"},
+    {"id":"win_moto","wheelLabel":"พี่วินซิ่ง","title":"พี่วินมอเตอร์ไซค์ปากซอย"},
+    {"id":"night_guard","wheelLabel":"รปภ. กะดึก","title":"ยามกะดึกผู้พิทักษ์หมู่บ้าน"},
+    {"id":"spirit_medium","wheelLabel":"ร่างทรง 4.0","title":"ร่างทรงกุมารทอง 4.0"},
+    {"id":"amulet_guru","wheelLabel":"เซียนพระ","title":"เซียนพระตลาดนัดส่องยันเช้า"},
+    {"id":"nai_hoi","wheelLabel":"นายฮ้อย","title":"นายฮ้อยทมิฬบ้านแปดอุ้ม"},
+    {"id":"morlam_star","wheelLabel":"หมอลำซิ่ง","title":"นักร้องหมอลำซิ่งหน้าฮ้าน"},
+    {"id":"leaky_chef","wheelLabel":"เชฟกระทะรั่ว","title":"เชฟมิชลินกระทะรั่ว"},
+    {"id":"mekong_pirate","wheelLabel":"โจรสลัด","title":"กัปตันโจรสลัดลุ่มน้ำโขง"},
+    {"id":"truant_student","wheelLabel":"เด็กนักเรียน","title":"นักเรียนมัธยมสายโดดเรียน"},
+    {"id":"shady_doctor","wheelLabel":"หมอเถื่อน","title":"คุณหมอคลินิกเถื่อนข้างวัด"},
+    {"id":"lotto_auntie","wheelLabel":"เจ๊หวย","title":"เจ๊สายมูขายลอตเตอรี่แผงแตก"},
+    {"id":"namyuen_ninja","wheelLabel":"นินจา","title":"นินจาฝึกหัดแห่งน้ำยืน"},
+    {"id":"undercover_ceo","wheelLabel":"ท่านประธาน","title":"ท่านประธานปลอมตัวมาดูงาน"}
+  ]'::jsonb;
+  v_preferred_id text;
+  v_final_career jsonb;
+  v_next jsonb;
+begin
+  v_state := public._ensure_and_lock_wheel_room(p_room_id);
+  v_participants := coalesce(v_state->'participants', '[]'::jsonb);
+  v_career_assignments := coalesce(v_state->'careerAssignments', '{}'::jsonb);
+
+  if not exists (
+    select 1
+    from jsonb_array_elements_text(v_participants) as elem
+    where elem = p_person
+  ) then
+    return jsonb_build_object('ok', false, 'reason', 'removed_participant', 'state', v_state);
+  end if;
+
+  if v_career_assignments ? p_person then
+    return jsonb_build_object(
+      'ok', false,
+      'reason', 'already_spun',
+      'assignedCareer', v_career_assignments->p_person,
+      'state', v_state
+    );
+  end if;
+
+  v_preferred_id := coalesce(p_preferred_career->>'id', '');
+
+  with career_usage as (
+    select
+      c as career_obj,
+      c->>'id' as cid,
+      (
+        select count(*)
+        from jsonb_each(v_career_assignments) as a(k, val)
+        where (val->>'id' = c->>'id')
+           or (val->>'wheelLabel' = c->>'wheelLabel')
+      ) as used_count
+    from jsonb_array_elements(v_all_careers) as c
+  ),
+  min_usage as (
+    select min(used_count) as m from career_usage
+  ),
+  available as (
+    select career_obj, cid
+    from career_usage, min_usage
+    where used_count = m
+  )
+  select career_obj into v_final_career
+  from available
+  order by (cid = v_preferred_id) desc, random()
+  limit 1;
+
+  v_next := v_state || jsonb_build_object(
+    'careerAssignments',
+    v_career_assignments || jsonb_build_object(p_person, v_final_career)
+  );
+
+  update public.wheel_state
+  set state = v_next, updated_at = now()
+  where id = p_room_id;
+
+  return jsonb_build_object('ok', true, 'assignedCareer', v_final_career, 'state', v_next);
+end;
+$$;
+
+grant execute on function public.commit_career_assignment(text, text, jsonb) to anon, authenticated;
 
 -- Remove legacy 4-argument overload (before server-side time-lock & Admin test guard)
 drop function if exists public.eliminate_prize_participant(text, text, jsonb, text);

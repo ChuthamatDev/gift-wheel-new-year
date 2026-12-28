@@ -1,4 +1,5 @@
 import {
+  Briefcase,
   Gift,
   HelpCircle,
   Lock,
@@ -11,6 +12,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { ALL_COLORS } from '../../constants/gameData';
+import { ALL_CAREERS } from '../../constants/careersData';
 
 export function Header({
   mode,
@@ -98,16 +100,16 @@ export function Header({
           </span>
         </button>
 
-        {/* 3-Tab Mode Switcher (full-width 3 equal columns on mobile) */}
+        {/* 4-Tab Mode Switcher (clean 2x2 grid on mobile, inline pills on sm+) */}
         <div
           data-tour="mode"
-          className="w-full sm:w-auto bg-white border border-[#E6E1D6] p-1 rounded-xl grid grid-cols-3 sm:flex items-center gap-1"
+          className="w-full sm:w-auto bg-white border border-[#E6E1D6] p-1 rounded-xl grid grid-cols-2 sm:flex items-center gap-1"
         >
           <button
             type="button"
             disabled={isSpinning}
             onClick={() => onSwitchMode('color')}
-            className={`px-2 sm:px-3 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'color'
                 ? 'bg-zinc-900 text-white'
                 : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
@@ -120,8 +122,22 @@ export function Header({
           <button
             type="button"
             disabled={isSpinning}
+            onClick={() => onSwitchMode('career')}
+            className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+              mode === 'career'
+                ? 'bg-zinc-900 text-white'
+                : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
+            }`}
+          >
+            <Briefcase className="w-3.5 h-3.5 shrink-0" />
+            <span>สุ่มอาชีพ ({ALL_CAREERS.length})</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isSpinning}
             onClick={() => onSwitchMode('gift')}
-            className={`px-2 sm:px-3 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'gift'
                 ? 'bg-zinc-900 text-white'
                 : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
@@ -135,7 +151,7 @@ export function Header({
             type="button"
             disabled={isSpinning}
             onClick={() => onSwitchMode('prize')}
-            className={`px-2 sm:px-3 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'prize'
                 ? 'bg-zinc-900 text-white'
                 : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
