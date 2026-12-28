@@ -2,7 +2,13 @@ import { Instagram, LogOut, MapPin, ShieldCheck } from 'lucide-react';
 import { EVENT_INFO } from '../../constants/gameData';
 import hostPhoto from '../../../image/p-tor.jpg';
 
-export function Footer({ syncStatus, isAdmin, adminEmail, onAdminSignOut }) {
+export function Footer({
+  syncStatus,
+  isAdmin,
+  adminEmail,
+  isSpinning,
+  onAdminSignOut,
+}) {
   return (
     <footer className="mt-auto pt-3 border-t border-[#E6E1D6] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-600">
       <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
@@ -46,8 +52,8 @@ export function Footer({ syncStatus, isAdmin, adminEmail, onAdminSignOut }) {
         </span>
 
         {isAdmin && (
-          <div className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-0.5 rounded-full bg-zinc-900 text-amber-300 text-[11px] font-semibold">
-            <ShieldCheck className="w-3 h-3 shrink-0" />
+          <div className="inline-flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-xl bg-zinc-900 text-amber-300 text-xs font-semibold">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
             <span
               className="max-w-[140px] truncate"
               title={adminEmail || 'Admin'}
@@ -56,12 +62,13 @@ export function Footer({ syncStatus, isAdmin, adminEmail, onAdminSignOut }) {
             </span>
             <button
               type="button"
+              disabled={isSpinning}
               onClick={onAdminSignOut}
               title="ออกจากระบบ Admin"
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white text-[10px] font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 active:translate-y-px text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
             >
-              <LogOut className="w-2.5 h-2.5" />
-              <span>ออก</span>
+              <LogOut className="w-3 h-3 shrink-0" />
+              <span>ออกจากระบบ</span>
             </button>
           </div>
         )}

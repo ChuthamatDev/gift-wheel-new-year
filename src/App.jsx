@@ -573,14 +573,22 @@ export function App() {
   );
 
   const handleAdminSignOut = useCallback(async () => {
+    if (isSpinning) return;
     setAuthActionLoadingText('กำลังออกจากระบบ Admin...');
     try {
+      // Keep visitor inside the party page smoothly instead of bouncing back to the Welcome Gate
+      try {
+        sessionStorage.setItem(SESSION_GATE_PASSED_KEY, '1');
+      } catch {
+        // Ignore
+      }
+      setIsGatePassed(true);
       await signOutAdmin();
       showToast('ออกจากระบบ Admin แล้ว', 'info');
     } finally {
       setAuthActionLoadingText('');
     }
-  }, [signOutAdmin, showToast]);
+  }, [isSpinning, signOutAdmin, showToast]);
 
   const handleRequestAddParticipant = (name, onAfterAdd) => {
     if (!isAdmin) {
@@ -776,6 +784,8 @@ export function App() {
           isUnlocked={isUnlocked}
           prizeWinner={prizeWinner}
           soundEnabled={soundEnabled}
+          isAdmin={isAdmin}
+          onAdminSignOut={handleAdminSignOut}
           onOpenIdentityModal={() => setIsIdentityModalOpen(true)}
           onSwitchMode={handleSwitchMode}
           onToggleSound={toggleSound}
@@ -1004,6 +1014,7 @@ export function App() {
           syncStatus={syncStatus}
           isAdmin={isAdmin}
           adminEmail={adminEmail}
+          isSpinning={isSpinning}
           onAdminSignOut={handleAdminSignOut}
         />
       </div>

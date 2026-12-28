@@ -2,7 +2,9 @@ import {
   Gift,
   HelpCircle,
   Lock,
+  LogOut,
   Palette,
+  ShieldCheck,
   Trophy,
   User,
   Volume2,
@@ -17,6 +19,8 @@ export function Header({
   isUnlocked,
   prizeWinner,
   soundEnabled,
+  isAdmin,
+  onAdminSignOut,
   onOpenIdentityModal,
   onSwitchMode,
   onToggleSound,
@@ -34,8 +38,21 @@ export function Header({
           </h1>
         </div>
 
-        {/* Mobile Quick Actions: Identity + Help + Sound */}
+        {/* Mobile Quick Actions: Admin Logout + Help + Sound */}
         <div className="lg:hidden flex items-center gap-1.5 shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              disabled={isSpinning}
+              onClick={onAdminSignOut}
+              title="ออกจากระบบ Admin"
+              aria-label="ออกจากระบบ Admin"
+              className="px-2.5 py-2 rounded-xl bg-zinc-900 hover:bg-red-700 text-amber-300 hover:text-white text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          )}
           <button
             type="button"
             disabled={isSpinning}
@@ -132,6 +149,24 @@ export function Header({
             <span className="truncate">รางวัลใหญ่พิเศษ</span>
           </button>
         </div>
+
+        {/* Desktop Admin Logout Pill */}
+        {isAdmin && (
+          <div className="hidden lg:inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-xl bg-zinc-900 text-amber-300 text-xs font-bold shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Admin</span>
+            <button
+              type="button"
+              disabled={isSpinning}
+              onClick={onAdminSignOut}
+              title="ออกจากระบบ Admin"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <LogOut className="w-3 h-3 shrink-0" />
+              <span>ออก</span>
+            </button>
+          </div>
+        )}
 
         {/* Desktop Help Tour Button */}
         <button
