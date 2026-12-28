@@ -83,9 +83,7 @@ export function CareerResultsPanel({
                 }
               }}
               title={
-                career
-                  ? `กดดูบรีฟชุดแต่งกายของ ${name} (${career.title})`
-                  : undefined
+                career ? `กดดูรูปอาชีพของ ${name} (${career.title})` : undefined
               }
               className={`group flex flex-col lg:flex-row lg:items-center justify-between gap-1.5 lg:gap-2 px-3 py-2.5 lg:py-2 rounded-xl border transition-colors ${
                 career
@@ -167,7 +165,7 @@ export function CareerResultsPanel({
         <div className="px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] text-xs text-zinc-600 flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <span>
-            แตะที่รายชื่อเพื่อดูรูปและพร็อพแต่งกาย • ไม่บังคับหมุน (ถ้าหมุนแล้วล็อกผล 1 ครั้ง)
+            แตะที่รายชื่อเพื่อดูรูปอาชีพ • ไม่บังคับหมุน (ถ้าหมุนแล้วล็อกผล 1 ครั้ง)
           </span>
         </div>
       )}
