@@ -87,7 +87,9 @@ export default async function handler(req, res) {
       : 9;
     const assignedCount =
       state.assignments && typeof state.assignments === 'object'
-        ? Object.keys(state.assignments).length
+        ? Object.values(state.assignments).filter(
+            (v) => v && typeof v === 'object' && typeof v.id === 'string' && v.id
+          ).length
         : 0;
     const hostRevCount =
       typeof state.hostRevCount === 'number' ? state.hostRevCount : 0;

@@ -500,7 +500,12 @@ begin
     limit 1;
   end if;
 
-  v_giver_color := v_assignments->v_chosen_giver;
+  v_giver_color := case
+    when coalesce(v_assignments->v_chosen_giver->>'id', '') <> '' then
+      (v_assignments->v_chosen_giver) - 'career'
+    else
+      null
+  end;
   v_draw := jsonb_build_object(
     'from', v_chosen_giver,
     'color', coalesce(v_giver_color, 'null'::jsonb),
@@ -561,8 +566,9 @@ grant execute on function public.admin_reset_gift_draws(text, text) to anon, aut
 -- =====================================================================
 -- Admin Career Costume Wheel Management RPCs (Reset Career Assignments)
 -- Requires valid Admin session token (public.admin_verify_session).
--- Clears only careerAssignments without touching participants, color
--- assignments, gift draws, grand prize state, or host rev counter.
+-- Clears careerAssignments AND removes the nested 'career' key from every
+-- entry in assignments (preserving color fields intact; dropping entries
+-- that had no color assigned).
 -- =====================================================================
 
 create or replace function public.admin_reset_careers(
@@ -576,6 +582,8 @@ set search_path = public
 as $$
 declare
   v_state jsonb;
+  v_assignments jsonb;
+  v_clean_assignments jsonb;
   v_next jsonb;
 begin
   if not public.admin_verify_session(p_admin_token) then
@@ -583,7 +591,18 @@ begin
   end if;
 
   v_state := public._ensure_and_lock_wheel_room(p_room_id);
-  v_next := v_state || jsonb_build_object('careerAssignments', '{}'::jsonb);
+  v_assignments := coalesce(v_state->'assignments', '{}'::jsonb);
+
+  -- Strip 'career' key from each user's assignment; keep only entries that still have a color id
+  select coalesce(jsonb_object_agg(k, val - 'career'), '{}'::jsonb)
+  into v_clean_assignments
+  from jsonb_each(v_assignments) as a(k, val)
+  where coalesce(val->>'id', '') <> '';
+
+  v_next := v_state || jsonb_build_object(
+    'assignments', v_clean_assignments,
+    'careerAssignments', '{}'::jsonb
+  );
 
   update public.wheel_state
   set state = v_next, updated_at = now()
@@ -676,6 +695,8 @@ declare
   ]'::jsonb;
   v_preferred_id text;
   v_final_color jsonb;
+  v_existing_career jsonb;
+  v_merged_entry jsonb;
   v_next jsonb;
 begin
   v_state := public._ensure_and_lock_wheel_room(p_room_id);
@@ -690,11 +711,12 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'removed_participant', 'state', v_state);
   end if;
 
-  if v_assignments ? p_person then
+  -- Check color id specifically so career-only entries never block color spin
+  if coalesce(v_assignments->p_person->>'id', '') <> '' then
     return jsonb_build_object(
       'ok', false,
       'reason', 'already_spun',
-      'assignedColor', v_assignments->p_person,
+      'assignedColor', (v_assignments->p_person) - 'career',
       'state', v_state
     );
   end if;
@@ -711,9 +733,12 @@ begin
       (
         select count(*)
         from jsonb_each(v_assignments) as a(k, val)
-        where (val->>'id' = c->>'id')
-           or (val->>'id' = 'blue' and c->>'id' = 'sky')
-           or (val->>'name' = c->>'name')
+        where coalesce(val->>'id', '') <> ''
+          and (
+            (val->>'id' = c->>'id')
+            or (val->>'id' = 'blue' and c->>'id' = 'sky')
+            or (val->>'name' = c->>'name')
+          )
       ) as used_count
     from jsonb_array_elements(v_all_colors) as c
   ),
@@ -730,9 +755,20 @@ begin
   order by (cid = v_preferred_id) desc, random()
   limit 1;
 
+  -- Preserve existing career if person spun career before spinning color
+  v_existing_career := coalesce(
+    v_assignments->p_person->'career',
+    v_state->'careerAssignments'->p_person
+  );
+  if v_existing_career is not null and jsonb_typeof(v_existing_career) = 'object' then
+    v_merged_entry := v_final_color || jsonb_build_object('career', v_existing_career);
+  else
+    v_merged_entry := v_final_color;
+  end if;
+
   v_next := v_state || jsonb_build_object(
     'assignments',
-    v_assignments || jsonb_build_object(p_person, v_final_color)
+    v_assignments || jsonb_build_object(p_person, v_merged_entry)
   );
 
   update public.wheel_state
@@ -758,7 +794,9 @@ as $$
 declare
   v_state jsonb;
   v_participants jsonb;
+  v_assignments jsonb;
   v_career_assignments jsonb;
+  v_existing_career jsonb;
   v_all_careers jsonb := '[
     {"id":"roti_bang","wheelLabel":"อาบังโรตี","title":"อาบังขายโรตี-ถั่วตัด"},
     {"id":"bollywood_maharaja","wheelLabel":"อินเดียสายแดนซ์","title":"มหาราชาอินเดียสายแดนซ์"},
@@ -783,10 +821,12 @@ declare
   ]'::jsonb;
   v_preferred_id text;
   v_final_career jsonb;
+  v_user_assignment jsonb;
   v_next jsonb;
 begin
   v_state := public._ensure_and_lock_wheel_room(p_room_id);
   v_participants := coalesce(v_state->'participants', '[]'::jsonb);
+  v_assignments := coalesce(v_state->'assignments', '{}'::jsonb);
   v_career_assignments := coalesce(v_state->'careerAssignments', '{}'::jsonb);
 
   if not exists (
@@ -797,26 +837,40 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'removed_participant', 'state', v_state);
   end if;
 
-  if v_career_assignments ? p_person then
+  v_existing_career := coalesce(
+    v_assignments->p_person->'career',
+    v_career_assignments->p_person
+  );
+  if v_existing_career is not null and jsonb_typeof(v_existing_career) = 'object' then
     return jsonb_build_object(
       'ok', false,
       'reason', 'already_spun',
-      'assignedCareer', v_career_assignments->p_person,
+      'assignedCareer', v_existing_career,
       'state', v_state
     );
   end if;
 
   v_preferred_id := coalesce(p_preferred_career->>'id', '');
 
-  with career_usage as (
+  with used_careers as (
+    select k as person, coalesce(v_assignments->k->'career', v_career_assignments->k) as career_val
+    from (
+      select key as k from jsonb_object_keys(v_assignments) as key
+      union
+      select key as k from jsonb_object_keys(v_career_assignments) as key
+    ) as keys
+    where coalesce(v_assignments->k->'career', v_career_assignments->k) is not null
+      and jsonb_typeof(coalesce(v_assignments->k->'career', v_career_assignments->k)) = 'object'
+  ),
+  career_usage as (
     select
       c as career_obj,
       c->>'id' as cid,
       (
         select count(*)
-        from jsonb_each(v_career_assignments) as a(k, val)
-        where (val->>'id' = c->>'id')
-           or (val->>'wheelLabel' = c->>'wheelLabel')
+        from used_careers u
+        where (u.career_val->>'id' = c->>'id')
+           or (u.career_val->>'wheelLabel' = c->>'wheelLabel')
       ) as used_count
     from jsonb_array_elements(v_all_careers) as c
   ),
@@ -833,7 +887,13 @@ begin
   order by (cid = v_preferred_id) desc, random()
   limit 1;
 
+  -- Store nested under assignments[person].career AND keep careerAssignments mirrored in sync
+  v_user_assignment := coalesce(v_assignments->p_person, '{}'::jsonb)
+    || jsonb_build_object('career', v_final_career);
+
   v_next := v_state || jsonb_build_object(
+    'assignments',
+    v_assignments || jsonb_build_object(p_person, v_user_assignment),
     'careerAssignments',
     v_career_assignments || jsonb_build_object(p_person, v_final_career)
   );
@@ -1024,7 +1084,8 @@ begin
 
   v_total := coalesce(jsonb_array_length(v_state->'participants'), 0);
   select count(*) into v_assigned
-  from jsonb_object_keys(coalesce(v_state->'assignments', '{}'::jsonb));
+  from jsonb_each(coalesce(v_state->'assignments', '{}'::jsonb)) as a(k, val)
+  where coalesce(val->>'id', '') <> '';
   v_rev := coalesce((v_state->>'hostRevCount')::int, 0);
 
   return jsonb_build_object(

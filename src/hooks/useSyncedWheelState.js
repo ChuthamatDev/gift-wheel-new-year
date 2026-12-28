@@ -69,23 +69,36 @@ function normalizeGiftDraws(rawGiftDraws) {
 function normalizeAssignments(rawAssignments) {
   if (!rawAssignments || typeof rawAssignments !== 'object') return {};
   const normalized = {};
-  for (const [person, color] of Object.entries(rawAssignments)) {
-    const resolvedId = resolveColorId(color);
+  for (const [person, entry] of Object.entries(rawAssignments)) {
+    const resolvedId = resolveColorId(entry);
+    if (!resolvedId) continue; // Ignore career-only entries with no color id
     const matched = ALL_COLORS.find((c) => c.id === resolvedId);
-    normalized[person] = matched || color;
+    if (matched) {
+      normalized[person] = matched;
+    }
   }
   return normalized;
 }
 
-function normalizeCareerAssignments(rawCareerAssignments) {
-  if (!rawCareerAssignments || typeof rawCareerAssignments !== 'object') {
-    return {};
-  }
+function normalizeCareerAssignments(rawCareerAssignments, rawAssignments) {
   const normalized = {};
-  for (const [person, career] of Object.entries(rawCareerAssignments)) {
-    const enriched = enrichCareer(career);
-    if (enriched) {
-      normalized[person] = enriched;
+  if (rawCareerAssignments && typeof rawCareerAssignments === 'object') {
+    for (const [person, career] of Object.entries(rawCareerAssignments)) {
+      const enriched = enrichCareer(career);
+      if (enriched) {
+        normalized[person] = enriched;
+      }
+    }
+  }
+  // Prefer nested assignments[person].career when present
+  if (rawAssignments && typeof rawAssignments === 'object') {
+    for (const [person, entry] of Object.entries(rawAssignments)) {
+      if (entry && typeof entry === 'object' && entry.career) {
+        const enriched = enrichCareer(entry.career);
+        if (enriched) {
+          normalized[person] = enriched;
+        }
+      }
     }
   }
   return normalized;
@@ -99,7 +112,10 @@ function normalizeSharedState(parsed) {
         ? parsed.participants
         : DEFAULT_PARTICIPANTS,
     assignments: normalizeAssignments(parsed.assignments),
-    careerAssignments: normalizeCareerAssignments(parsed.careerAssignments),
+    careerAssignments: normalizeCareerAssignments(
+      parsed.careerAssignments,
+      parsed.assignments
+    ),
     giftDraws: normalizeGiftDraws(parsed.giftDraws),
     prizeEliminated: Array.isArray(parsed.prizeEliminated)
       ? parsed.prizeEliminated
@@ -693,8 +709,19 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
         matchedPreferred ||
         available[Math.floor(Math.random() * available.length)];
 
+      const nextAssignments = { ...(latest.assignments || {}) };
+      nextAssignments[person] = {
+        ...(nextAssignments[person] || {}),
+        career: {
+          id: finalCareer.id,
+          wheelLabel: finalCareer.wheelLabel,
+          title: finalCareer.title,
+        },
+      };
+
       applyAndCacheState({
         ...latest,
+        assignments: nextAssignments,
         careerAssignments: {
           ...(latest.careerAssignments || {}),
           [person]: finalCareer,
