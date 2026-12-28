@@ -1,4 +1,4 @@
-import { Eye, Info, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { ChevronRight, Info, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 export function ColorResultsPanel({
@@ -72,8 +72,9 @@ export function ColorResultsPanel({
         </form>
       )}
 
-      {/* 2 columns on mobile/tablet, compact 1 column on desktop */}
-      <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5 sm:gap-2">
+      {/* Mobile: clean 2-column stacked cards (airy, minimal color dot, zero visual clutter)
+          Desktop (lg+): crisp single-column rows */}
+      <div className="grid grid-cols-2 lg:grid-cols-1 gap-2 lg:max-h-[480px] lg:overflow-y-auto lg:pr-1">
         {participants.map((name, idx) => {
           const assigned = assignments[name];
           const isMe = myIdentity === name;
@@ -95,57 +96,43 @@ export function ColorResultsPanel({
                 }
               }}
               title={
-                assigned ? `กดเพื่อดูธีมสีของ ${name} (${assigned.name})` : undefined
+                assigned
+                  ? `กดเพื่อดูธีมสีของ ${name} (${assigned.name})`
+                  : undefined
               }
-              className={`flex items-center justify-between gap-2 px-2.5 sm:px-3 py-2 rounded-xl border transition-colors ${
-                assigned ? 'cursor-pointer hover:border-zinc-900' : ''
+              className={`group flex flex-col lg:flex-row lg:items-center justify-between gap-1.5 lg:gap-2 px-3 py-2.5 lg:py-2 rounded-xl border transition-colors ${
+                assigned
+                  ? 'cursor-pointer hover:border-zinc-900 active:bg-zinc-50'
+                  : ''
               } ${
                 isMe
-                  ? 'bg-amber-50/70 border-amber-400'
-                  : assigned
-                    ? 'bg-zinc-50/70 border-zinc-200'
-                    : 'bg-white border-zinc-200/80'
+                  ? 'bg-amber-50/70 border-zinc-900'
+                  : 'bg-white border-[#E6E1D6]'
               }`}
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-[11px] sm:text-xs font-bold shrink-0 ${
-                    isMe
-                      ? 'bg-zinc-900 text-white'
-                      : 'bg-zinc-100 text-zinc-600'
-                  }`}
-                >
-                  {idx + 1}
-                </span>
-                <span className="font-display font-semibold text-sm sm:text-base text-zinc-900 truncate">
-                  {name}
-                </span>
-                {isMe && (
-                  <span className="hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 text-white font-medium shrink-0">
-                    คุณ
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                {assigned ? (
+              {/* Top line on mobile / Left side on desktop: index + name */}
+              <div className="flex items-center justify-between lg:justify-start gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-bold border border-black/15"
-                    style={{
-                      backgroundColor: assigned.hex,
-                      color: assigned.text,
-                    }}
+                    className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                      isMe
+                        ? 'bg-zinc-900 text-white'
+                        : 'bg-[#F4F1EA] text-zinc-600'
+                    }`}
                   >
-                    <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3 opacity-75" />
-                    <span>{assigned.name}</span>
-                    <Eye className="w-2.5 h-2.5 sm:w-3 sm:h-3 opacity-75 hidden sm:inline" />
+                    {idx + 1}
                   </span>
-                ) : (
-                  <span className="text-[11px] sm:text-xs text-zinc-400 italic">
-                    รอสุ่ม
+                  <span className="font-display font-semibold text-sm sm:text-[15px] text-zinc-900 truncate">
+                    {name}
                   </span>
-                )}
+                  {isMe && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 text-white font-semibold shrink-0">
+                      คุณ
+                    </span>
+                  )}
+                </div>
 
+                {/* Mobile Admin Delete icon neatly on top-right */}
                 {isAdmin && (
                   <button
                     type="button"
@@ -155,9 +142,44 @@ export function ColorResultsPanel({
                       onRequestDelete(name);
                     }}
                     title={`ลบ ${name}`}
-                    className="p-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="lg:hidden p-1 -mr-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
                   >
-                    <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Bottom line on mobile / Right side on desktop: clean color dot + label */}
+              <div className="flex items-center justify-between lg:justify-end gap-1.5 pl-7 lg:pl-0 shrink-0">
+                {assigned ? (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#FAF8F5] border border-[#E6E1D6] group-hover:border-zinc-300 text-xs font-semibold text-zinc-800">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-black/20 shrink-0"
+                      style={{ backgroundColor: assigned.hex }}
+                    />
+                    <span>{assigned.name}</span>
+                    <ChevronRight className="w-3 h-3 text-zinc-400 group-hover:text-zinc-700 shrink-0" />
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-zinc-400">
+                    <span className="w-2 h-2 rounded-full border border-dashed border-zinc-300" />
+                    <span>รอสุ่ม</span>
+                  </span>
+                )}
+
+                {/* Desktop Admin Delete icon */}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    disabled={isSpinning}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRequestDelete(name);
+                    }}
+                    title={`ลบ ${name}`}
+                    className="hidden lg:inline-flex p-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40"
+                  >
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 )}
               </div>
@@ -170,7 +192,7 @@ export function ColorResultsPanel({
         <div className="px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] text-xs text-zinc-600 flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <span>
-            หากต้องการเพิ่ม ลบ หรือแก้ไขรายชื่อ กรุณาติดต่อ{' '}
+            แตะที่รายชื่อเพื่อดูธีมสี • ต้องการเพิ่ม/ลบรายชื่อติดต่อ{' '}
             <strong className="text-zinc-900">Admin แพรว</strong>
           </span>
         </div>
