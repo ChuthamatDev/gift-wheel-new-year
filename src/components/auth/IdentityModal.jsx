@@ -30,8 +30,12 @@ export function IdentityModal({
               <span>ยืนยันตัวตนก่อนใช้งาน</span>
             </div>
             <h2 className="font-display text-lg sm:text-2xl font-bold text-zinc-900">
-              คุณคือใครในรายชื่อนี้?
+              เลือกชื่อตัวเองว่าเป็นใคร
             </h2>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              หากไม่มีชื่อในรายการ กรุณาติดต่อ{' '}
+              <strong className="text-zinc-800">Admin แพรว</strong>
+            </p>
           </div>
         </div>
 
@@ -74,13 +78,17 @@ export function IdentityModal({
 
                 {assigned ? (
                   <span
-                    className="inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold border border-black/10 truncate max-w-full"
-                    style={{
-                      backgroundColor: assigned.hex,
-                      color: assigned.text,
-                    }}
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border max-w-full ${
+                      isSelected
+                        ? 'bg-zinc-800 border-zinc-700 text-zinc-100'
+                        : 'bg-[#FAF8F5] border-[#E6E1D6] text-zinc-700'
+                    }`}
                   >
-                    {assigned.name}
+                    <span
+                      className="w-2 h-2 rounded-full border border-black/20 shrink-0"
+                      style={{ backgroundColor: assigned.hex }}
+                    />
+                    <span className="truncate">{assigned.name}</span>
                   </span>
                 ) : (
                   <span
