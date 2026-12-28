@@ -91,12 +91,13 @@
 │   │   │   ├── admin_auth.sql     # admin_login / admin_verify_session / admin_logout
 │   │   │   ├── admin_participants.sql # admin_add_participant / admin_remove_participant
 │   │   │   ├── admin_gift_draws.sql   # admin_commit_gift_draw / admin_reset_gift_draws
+│   │   │   ├── admin_prize.sql        # admin_reset_prize (รีเซ็ตผลรางวัลใหญ่พิเศษ)
 │   │   │   └── public_wheel.sql   # commit_color_assignment / eliminate_prize_participant / increment_host_rev / get_party_summary
 │   │   └── 05_seeds/
 │   │       └── initial_data.sql   # Seed ข้อมูลเริ่มต้น + reload PostgREST schema cache
 │   ├── scripts/
 │   │   └── build-schema.mjs       # คอมไพล์ supabase/sql/** -> supabase/schema.sql (`npm run db:build`)
-│   ├── migrations/                # ไฟล์ Migration แยกตามเวอร์ชัน (v1.0.2)
+│   ├── migrations/                # ไฟล์ Migration แยกตามเวอร์ชัน (v1.0.2, v1.0.3)
 │   └── schema.sql                 # ไฟล์รวมอัตโนมัติสำหรับรันใน Supabase SQL Editor (ห้ามแก้ตรง)
 ├── src/
 │   ├── constants/
@@ -137,10 +138,12 @@
 npm install
 ```
 
-### 2. ตั้งค่าฐานข้อมูลและสิทธิ์ Admin บน Supabase (Migration v1.0.2)
+### 2. ตั้งค่าฐานข้อมูลและสิทธิ์ Admin บน Supabase (Migration v1.0.3)
 1. สร้างโปรเจกต์ใหม่บน [Supabase](https://supabase.com/dashboard)
-2. เปิด **SQL Editor** แล้วรันสคริปต์ทั้งหมดในไฟล์ [`supabase/migrations/20261228132000_v1_0_2_fixed_admin_and_gift_exchange.sql`](./supabase/migrations/20261228132000_v1_0_2_fixed_admin_and_gift_exchange.sql) (หรือ [`supabase/schema.sql`](./supabase/schema.sql))
-   - สคริปต์จะเปิด `pgcrypto`, สร้างตาราง `wheel_state`, `app_admin_credentials`, `app_admin_sessions` (พร้อม fix บัญชี Admin 1 Role 1 คน แบบเข้ารหัส bcrypt) และสร้าง RPC ทั้งหมดให้ครบในครั้งเดียว
+2. เปิด **SQL Editor** แล้วรันสคริปต์:
+   - **ติดตั้งใหม่ทั้งหมด:** รัน [`supabase/schema.sql`](./supabase/schema.sql) (คอมไพล์จาก `supabase/sql/**` ครบ 12 โมดูล)
+   - **อัปเกรดจาก `v1.0.2` → `v1.0.3` (ไม่กระทบข้อมูลเดิม):** รัน [`supabase/migrations/20261228140000_v1_0_3_qa_hardening.sql`](./supabase/migrations/20261228140000_v1_0_3_qa_hardening.sql)
+   - สคริปต์จะเปิด `pgcrypto`, สร้างตาราง `wheel_state`, `app_admin_credentials`, `app_admin_sessions` (พร้อม fix บัญชี Admin 1 Role 1 คน แบบเข้ารหัส bcrypt), ล็อกเวลาเปิดหมุนรางวัลใหญ่ฝั่ง Server และสร้าง RPC ทั้งหมดให้ครบในครั้งเดียว
 3. สร้างไฟล์ `.env.local` (คัดลอกจาก `.env.example`) และใส่ค่าจาก **Project Settings → API**:
 ```env
 VITE_SUPABASE_URL=https://your-project-id.supabase.co

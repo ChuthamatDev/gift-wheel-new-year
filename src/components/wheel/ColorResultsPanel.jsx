@@ -1,5 +1,13 @@
-import { ChevronRight, Info, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import {
+  ChevronRight,
+  Info,
+  Lock,
+  Plus,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
+import { normalizeParticipantName } from '../../constants/gameData';
 
 export function ColorResultsPanel({
   participants,
@@ -7,6 +15,7 @@ export function ColorResultsPanel({
   myIdentity,
   isSpinning,
   isAdmin,
+  isMutationLocked,
   onRequestAdd,
   onRequestDelete,
   onPreviewTheme,
@@ -18,12 +27,24 @@ export function ColorResultsPanel({
   const handleSubmitAdd = (e) => {
     e.preventDefault();
     if (isSpinning || !isAdmin) return;
-    const trimmed = newName.trim();
+    if (isMutationLocked) {
+      onToast(
+        'ล็อกการเพิ่ม/ลบรายชื่อ เนื่องจากเริ่มจับของขวัญหรือคัดออกรางวัลใหญ่แล้ว (รีเซ็ตก่อนจึงแก้ได้)',
+        'error'
+      );
+      return;
+    }
+    const trimmed = normalizeParticipantName(newName);
     if (!trimmed) {
       onToast('กรุณากรอกชื่อผู้ร่วมสนุกก่อนเพิ่ม', 'error');
       return;
     }
-    if (participants.includes(trimmed)) {
+    if (
+      participants.some(
+        (p) =>
+          normalizeParticipantName(p).toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
       onToast(`มีชื่อ "${trimmed}" อยู่ในรายชื่อแล้ว`, 'error');
       return;
     }
@@ -54,25 +75,41 @@ export function ColorResultsPanel({
 
       {/* Add Participant Form — visible ONLY to verified single Admin */}
       {isAdmin && (
-        <form onSubmit={handleSubmitAdd} className="flex gap-2">
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            disabled={isSpinning}
-            placeholder="เพิ่มรายชื่อใหม่ (เฉพาะ Admin)..."
-            maxLength={24}
-            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] focus:border-zinc-900 focus:bg-white focus:outline-none text-sm text-zinc-900 placeholder:text-zinc-400"
-          />
-          <button
-            type="submit"
-            disabled={isSpinning}
-            className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-sm font-medium flex items-center gap-1 transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <Plus className="w-4 h-4" />
-            <span>เพิ่ม</span>
-          </button>
-        </form>
+        <div className="flex flex-col gap-2">
+          <form onSubmit={handleSubmitAdd} className="flex gap-2">
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              disabled={isSpinning || isMutationLocked}
+              placeholder={
+                isMutationLocked
+                  ? 'ล็อกชั่วคราวระหว่างจับของขวัญ/รางวัลใหญ่...'
+                  : 'เพิ่มรายชื่อใหม่ (เฉพาะ Admin)...'
+              }
+              maxLength={24}
+              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] focus:border-zinc-900 focus:bg-white focus:outline-none text-sm text-zinc-900 placeholder:text-zinc-400 disabled:opacity-60 disabled:cursor-not-allowed"
+            />
+            <button
+              type="submit"
+              disabled={isSpinning || isMutationLocked}
+              className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-sm font-medium flex items-center gap-1 transition-colors shrink-0 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <Plus className="w-4 h-4" />
+              <span>เพิ่ม</span>
+            </button>
+          </form>
+
+          {isMutationLocked && (
+            <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-1.5 leading-snug">
+              <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                ล็อกการเพิ่ม/ลบรายชื่อชั่วคราว เนื่องจากเริ่มจับของขวัญหรือคัดออกรางวัลใหญ่ไปแล้ว
+                (หากต้องการแก้ไข ให้กดรีเซ็ตโหมดที่เริ่มไปแล้วก่อน)
+              </span>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Mobile: clean 2-column stacked cards (airy, minimal color dot, zero visual clutter)
@@ -139,13 +176,17 @@ export function ColorResultsPanel({
                 {isAdmin && (
                   <button
                     type="button"
-                    disabled={isSpinning}
+                    disabled={isSpinning || isMutationLocked}
                     onClick={(e) => {
                       e.stopPropagation();
                       onRequestDelete(name);
                     }}
-                    title={`ลบ ${name}`}
-                    className="lg:hidden p-1 -mr-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+                    title={
+                      isMutationLocked
+                        ? 'ล็อกการลบรายชื่อระหว่างจับของขวัญ/รางวัลใหญ่'
+                        : `ลบ ${name}`
+                    }
+                    className="lg:hidden p-1 -mr-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -174,13 +215,17 @@ export function ColorResultsPanel({
                 {isAdmin && (
                   <button
                     type="button"
-                    disabled={isSpinning}
+                    disabled={isSpinning || isMutationLocked}
                     onClick={(e) => {
                       e.stopPropagation();
                       onRequestDelete(name);
                     }}
-                    title={`ลบ ${name}`}
-                    className="hidden lg:inline-flex p-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40"
+                    title={
+                      isMutationLocked
+                        ? 'ล็อกการลบรายชื่อระหว่างจับของขวัญ/รางวัลใหญ่'
+                        : `ลบ ${name}`
+                    }
+                    className="hidden lg:inline-flex p-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

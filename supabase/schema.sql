@@ -207,6 +207,9 @@ grant execute on function public.admin_logout(text) to anon, authenticated;
 -- =====================================================================
 -- Admin Participant Management RPCs (Add / Remove)
 -- Requires valid Admin session token (public.admin_verify_session).
+-- Locks add/remove once Gift Exchange or Grand Prize has started so
+-- mid-game mutations can never cause gift deadlocks or stuck prize state.
+-- (Allowed while only Color Wheel assignments exist.)
 -- =====================================================================
 
 -- Remove legacy 2-argument overloads from earlier schema versions
@@ -233,18 +236,27 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'unauthorized');
   end if;
 
-  v_name := btrim(coalesce(p_name, ''));
+  v_name := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
   if char_length(v_name) = 0 or char_length(v_name) > 24 then
     return jsonb_build_object('ok', false, 'reason', 'empty');
   end if;
 
   v_state := public._ensure_and_lock_wheel_room(p_room_id);
+
+  -- Lock mutations once Gift Exchange or Grand Prize has started
+  if exists (select 1 from jsonb_each(coalesce(v_state->'giftDraws', '{}'::jsonb)))
+    or jsonb_array_length(coalesce(v_state->'prizeEliminated', '[]'::jsonb)) > 0
+    or (v_state->'prizeWinner' is not null and jsonb_typeof(v_state->'prizeWinner') = 'object')
+  then
+    return jsonb_build_object('ok', false, 'reason', 'game_in_progress', 'state', v_state);
+  end if;
+
   v_participants := coalesce(v_state->'participants', '[]'::jsonb);
 
   if exists (
     select 1
     from jsonb_array_elements_text(v_participants) as elem
-    where elem = v_name
+    where lower(regexp_replace(btrim(elem), '\s+', ' ', 'g')) = lower(v_name)
   ) then
     return jsonb_build_object('ok', false, 'reason', 'duplicate', 'state', v_state);
   end if;
@@ -286,6 +298,7 @@ declare
   v_eliminated jsonb;
   v_new_eliminated jsonb;
   v_winner jsonb;
+  v_remaining_survivors text[];
   v_next jsonb;
 begin
   if not public.admin_verify_session(p_admin_token) then
@@ -293,6 +306,15 @@ begin
   end if;
 
   v_state := public._ensure_and_lock_wheel_room(p_room_id);
+
+  -- Lock mutations once Gift Exchange or Grand Prize has started
+  if exists (select 1 from jsonb_each(coalesce(v_state->'giftDraws', '{}'::jsonb)))
+    or jsonb_array_length(coalesce(v_state->'prizeEliminated', '[]'::jsonb)) > 0
+    or (v_state->'prizeWinner' is not null and jsonb_typeof(v_state->'prizeWinner') = 'object')
+  then
+    return jsonb_build_object('ok', false, 'reason', 'game_in_progress', 'state', v_state);
+  end if;
+
   v_participants := coalesce(v_state->'participants', '[]'::jsonb);
 
   if jsonb_array_length(v_participants) <= 2 then
@@ -330,6 +352,27 @@ begin
   v_winner := v_state->'prizeWinner';
   if v_winner is not null and jsonb_typeof(v_winner) = 'object' and v_winner->>'name' = p_name then
     v_winner := 'null'::jsonb;
+  end if;
+
+  -- Defensive guard: never leave Grand Prize stuck with 1 survivor and no winner
+  if (v_winner is null or jsonb_typeof(v_winner) <> 'object')
+    and jsonb_array_length(v_new_eliminated) > 0
+  then
+    select array_agg(p)
+    into v_remaining_survivors
+    from jsonb_array_elements_text(v_new_participants) as p
+    where not exists (
+      select 1
+      from jsonb_array_elements(v_new_eliminated) as e
+      where e->>'name' = p
+    );
+
+    if coalesce(array_length(v_remaining_survivors, 1), 0) = 1 then
+      v_winner := jsonb_build_object(
+        'name', v_remaining_survivors[1],
+        'time', to_char(now() at time zone 'Asia/Bangkok', 'HH24:MI')
+      );
+    end if;
   end if;
 
   v_next := v_state
@@ -510,6 +553,47 @@ $$;
 
 grant execute on function public.admin_reset_gift_draws(text, text) to anon, authenticated;
 
+-- >>> Source: supabase/sql/04_functions/admin_prize.sql
+-- =====================================================================
+-- Admin Grand Prize Management RPCs (Reset Prize Board)
+-- Requires valid Admin session token (public.admin_verify_session).
+-- Clears only prizeEliminated and prizeWinner without touching participants,
+-- color assignments, gift draws, or host rev counter.
+-- =====================================================================
+
+create or replace function public.admin_reset_prize(
+  p_room_id text,
+  p_admin_token text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_next jsonb;
+begin
+  if not public.admin_verify_session(p_admin_token) then
+    return jsonb_build_object('ok', false, 'reason', 'unauthorized');
+  end if;
+
+  v_state := public._ensure_and_lock_wheel_room(p_room_id);
+  v_next := v_state || jsonb_build_object(
+    'prizeEliminated', '[]'::jsonb,
+    'prizeWinner', 'null'::jsonb
+  );
+
+  update public.wheel_state
+  set state = v_next, updated_at = now()
+  where id = p_room_id;
+
+  return jsonb_build_object('ok', true, 'state', v_next);
+end;
+$$;
+
+grant execute on function public.admin_reset_prize(text, text) to anon, authenticated;
+
 -- >>> Source: supabase/sql/04_functions/public_wheel.sql
 -- =====================================================================
 -- Public Wheel RPCs
@@ -618,11 +702,16 @@ $$;
 
 grant execute on function public.commit_color_assignment(text, text, jsonb) to anon, authenticated;
 
+-- Remove legacy 4-argument overload (before server-side time-lock & Admin test guard)
+drop function if exists public.eliminate_prize_participant(text, text, jsonb, text);
+
 create or replace function public.eliminate_prize_participant(
   p_room_id text,
   p_eliminated_name text,
   p_roast jsonb,
-  p_time text
+  p_time text,
+  p_admin_token text default null,
+  p_test_unlock boolean default false
 )
 returns jsonb
 language plpgsql
@@ -631,6 +720,8 @@ set search_path = public
 as $$
 declare
   v_state jsonb;
+  v_unlock_at timestamptz;
+  v_is_admin_test boolean;
   v_participants jsonb;
   v_eliminated jsonb;
   v_winner jsonb;
@@ -642,6 +733,25 @@ declare
   v_next jsonb;
 begin
   v_state := public._ensure_and_lock_wheel_room(p_room_id);
+
+  -- Enforce server-side unlock time (configurable via state->>'prizeUnlockAt')
+  v_unlock_at := coalesce(
+    nullif(v_state->>'prizeUnlockAt', '')::timestamptz,
+    timestamptz '2026-12-31 22:00:00+07'
+  );
+  v_is_admin_test := coalesce(p_test_unlock, false)
+    and public.admin_verify_session(p_admin_token);
+
+  if now() < v_unlock_at and not v_is_admin_test then
+    return jsonb_build_object(
+      'ok', false,
+      'reason', 'prize_locked',
+      'unlockAt', v_unlock_at,
+      'serverNow', now(),
+      'state', v_state
+    );
+  end if;
+
   v_participants := coalesce(v_state->'participants', '[]'::jsonb);
   v_eliminated := coalesce(v_state->'prizeEliminated', '[]'::jsonb);
   v_winner := v_state->'prizeWinner';
@@ -672,7 +782,11 @@ begin
   from unnest(v_survivors_before) as s
   where s <> p_eliminated_name;
 
-  v_round := jsonb_array_length(v_eliminated) + 1;
+  select coalesce(max((elem->>'round')::int), 0) + 1
+  into v_round
+  from jsonb_array_elements(v_eliminated) as elem
+  where (elem->>'round') ~ '^\d+$';
+
   v_entry := jsonb_build_object(
     'round', v_round,
     'name', p_eliminated_name,
@@ -709,7 +823,7 @@ begin
 end;
 $$;
 
-grant execute on function public.eliminate_prize_participant(text, text, jsonb, text) to anon, authenticated;
+grant execute on function public.eliminate_prize_participant(text, text, jsonb, text, text, boolean) to anon, authenticated;
 
 create or replace function public.increment_host_rev(p_room_id text)
 returns jsonb

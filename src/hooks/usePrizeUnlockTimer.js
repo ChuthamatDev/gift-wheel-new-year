@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { PRIZE_UNLOCK_TIMESTAMP } from '../constants/roastMessages';
+import { PRIZE_UNLOCK_ISO } from '../constants/roastMessages';
 
-function checkTestUnlock() {
+function checkTestUnlockParam() {
   try {
     const params = new URLSearchParams(window.location.search);
     return params.get('unlockPrize') === '1';
@@ -10,8 +10,13 @@ function checkTestUnlock() {
   }
 }
 
-function getRemainingParts(nowMs) {
-  const diff = Math.max(0, PRIZE_UNLOCK_TIMESTAMP - nowMs);
+function resolveUnlockTimestamp(unlockAtIso) {
+  const parsed = unlockAtIso ? new Date(unlockAtIso).getTime() : NaN;
+  return Number.isFinite(parsed) ? parsed : new Date(PRIZE_UNLOCK_ISO).getTime();
+}
+
+function getRemainingParts(nowMs, unlockTimestamp) {
+  const diff = Math.max(0, unlockTimestamp - nowMs);
   const totalSeconds = Math.floor(diff / 1000);
   const days = Math.floor(totalSeconds / 86400);
   const hours = Math.floor((totalSeconds % 86400) / 3600);
@@ -20,12 +25,18 @@ function getRemainingParts(nowMs) {
   return { diff, days, hours, minutes, seconds };
 }
 
-export function usePrizeUnlockTimer() {
-  const [isTestUnlocked] = useState(checkTestUnlock);
+export function usePrizeUnlockTimer({
+  isAdmin = false,
+  unlockAtIso = PRIZE_UNLOCK_ISO,
+} = {}) {
+  const [hasTestParam] = useState(checkTestUnlockParam);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const remaining = getRemainingParts(nowMs);
+  const unlockTimestamp = resolveUnlockTimestamp(unlockAtIso);
+  const remaining = getRemainingParts(nowMs, unlockTimestamp);
   const isTimeReached = remaining.diff <= 0;
+  // Restrict ?unlockPrize=1 test bypass strictly to verified Admin
+  const isTestUnlocked = Boolean(isAdmin && hasTestParam);
   const isUnlocked = isTimeReached || isTestUnlocked;
 
   useEffect(() => {

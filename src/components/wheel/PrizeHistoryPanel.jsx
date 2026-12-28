@@ -1,4 +1,4 @@
-import { Crown, Flame, ShieldCheck, Trophy } from 'lucide-react';
+import { Crown, Flame, RotateCcw, ShieldCheck, Trophy } from 'lucide-react';
 import { HostShowcaseCard } from '../host/HostShowcaseCard';
 
 export function PrizeHistoryPanel({
@@ -6,11 +6,14 @@ export function PrizeHistoryPanel({
   prizeEliminated,
   prizeWinner,
   isUnlocked,
+  isAdmin,
+  isSpinning,
   hostQuote,
   hostRevCount,
   onRevHost,
   onNextQuote,
   onOpenPoster,
+  onRequestResetPrize,
 }) {
   const eliminatedSet = new Set(prizeEliminated.map((e) => e.name));
   const survivors = participants.filter((name) => !eliminatedSet.has(name));
@@ -135,6 +138,21 @@ export function PrizeHistoryPanel({
           </div>
         )}
       </div>
+
+      {/* Admin-only Reset Grand Prize Board Button */}
+      {isAdmin && (prizeEliminated.length > 0 || Boolean(prizeWinner)) && (
+        <div className="pt-2.5 border-t border-[#E6E1D6]">
+          <button
+            type="button"
+            disabled={isSpinning}
+            onClick={onRequestResetPrize}
+            className="w-full py-2 px-4 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>รีเซ็ตผลรางวัลใหญ่พิเศษทั้งหมด (Admin)</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

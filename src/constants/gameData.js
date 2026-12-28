@@ -82,6 +82,32 @@ export const SESSION_GATE_PASSED_KEY = 'ny_gift_wheel_gate_passed_v1';
 export const CHANNEL_NAME = 'ny_gift_wheel_sync_channel';
 
 /**
+ * Normalizes participant names (trims edges and collapses repeated spaces).
+ */
+export function normalizeParticipantName(rawName) {
+  return String(rawName ?? '')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Checks whether participant mutations (add/remove) are locked because
+ * Gift Exchange or Grand Prize elimination has already begun.
+ * (Color assignments alone do NOT lock participant changes.)
+ */
+export function isGameInProgressForParticipants(state) {
+  if (!state || typeof state !== 'object') return false;
+  const hasGiftDraws =
+    state.giftDraws && Object.keys(state.giftDraws).length > 0;
+  const hasPrizeEliminations =
+    Array.isArray(state.prizeEliminated) && state.prizeEliminated.length > 0;
+  const hasPrizeWinner = Boolean(
+    state.prizeWinner && typeof state.prizeWinner === 'object'
+  );
+  return Boolean(hasGiftDraws || hasPrizeEliminations || hasPrizeWinner);
+}
+
+/**
  * Computes valid gift givers for `receiver` while guaranteeing zero Secret Santa deadlock
  * (neither `receiver` nor the final remaining receiver can ever be forced to draw their own gift).
  */
