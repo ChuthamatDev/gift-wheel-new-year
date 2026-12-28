@@ -1,4 +1,4 @@
-import { Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Info, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 export function ColorResultsPanel({
@@ -142,6 +142,16 @@ export function ColorResultsPanel({
           );
         })}
       </div>
+
+      {!isAdmin && (
+        <div className="px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] text-xs text-zinc-600 flex items-center gap-1.5">
+          <Info className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+          <span>
+            หากต้องการเพิ่ม ลบ หรือแก้ไขรายชื่อ กรุณาติดต่อ{' '}
+            <strong className="text-zinc-900">Admin แพรว</strong>
+          </span>
+        </div>
+      )}
     </div>
   );
 }
