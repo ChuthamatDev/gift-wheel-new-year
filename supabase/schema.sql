@@ -812,12 +812,13 @@ declare
     {"id":"nai_hoi","wheelLabel":"นายฮ้อย","title":"นายฮ้อยทมิฬบ้านแปดอุ้ม","weight":1},
     {"id":"morlam_star","wheelLabel":"หมอลำซิ่ง","title":"นักร้องหมอลำซิ่งหน้าฮ้าน","weight":1},
     {"id":"leaky_chef","wheelLabel":"เชฟกระทะรั่ว","title":"เชฟมิชลินกระทะรั่ว","weight":1},
-    {"id":"mekong_pirate","wheelLabel":"โจรสลัด","title":"กัปตันโจรสลัดลุ่มน้ำโขง","weight":1},
+    {"id":"monk","wheelLabel":"หลวงพี่","title":"หลวงพี่สายบุญ","weight":1},
     {"id":"truant_student","wheelLabel":"เด็กนักเรียน","title":"นักเรียนมัธยมสายโดดเรียน","weight":1},
     {"id":"prime_minister","wheelLabel":"ท่านนายก","title":"ท่านนายกรัฐมนตรีสุดตึง","weight":1},
     {"id":"m_or_new","wheelLabel":"เอ็มออนิว","title":"เอ็มออนิว ตัวตึงกระบะซิ่ง","weight":5},
     {"id":"liverpool_fan","wheelLabel":"เด็กหงส์","title":"แฟนหงส์แดง ลิเวอร์พูล (YNWA)","weight":1},
-    {"id":"manutd_fan","wheelLabel":"เด็กผี","title":"แฟนผีแดง แมนเชสเตอร์ ยูไนเต็ด","weight":5}
+    {"id":"manutd_fan","wheelLabel":"เด็กผี","title":"แฟนผีแดง แมนเชสเตอร์ ยูไนเต็ด","weight":5},
+    {"id":"rapper","wheelLabel":"แร็พเปอร์","title":"แร็พเปอร์เมืองอุดร","weight":1}
   ]'::jsonb;
   v_preferred_id text;
   v_final_career jsonb;

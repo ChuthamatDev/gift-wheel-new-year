@@ -1,3 +1,6 @@
+import { ALL_CAREERS } from './careersData';
+import { ALL_COLORS } from './gameData';
+
 export const TOUR_STORAGE_KEY = 'ny_gift_wheel_tour_done_v1';
 
 export const TOUR_STEPS = [
@@ -14,8 +17,7 @@ export const TOUR_STEPS = [
     target: '[data-tour="mode"]',
     badge: 'ขั้นตอนที่ 2',
     title: 'สลับโหมดสุ่มสี • สุ่มอาชีพ • จับของขวัญ • รางวัลใหญ่',
-    description:
-      'เลือกสุ่มสีของขวัญ (12 สี), สุ่มอาชีพแต่งกายสุดปั่น (20 อาชีพ), ดูผลจับสลากของขวัญ หรือสลับไปลุ้น "รางวัลใหญ่พิเศษ" คืนวันที่ 31/12 เวลา 22:00 น.',
+    description: `เลือกสุ่มสีของขวัญ (${ALL_COLORS.length} สี), สุ่มอาชีพแต่งกายสุดปั่น (${ALL_CAREERS.length} อาชีพ), ดูผลจับสลากของขวัญ หรือสลับไปลุ้น "รางวัลใหญ่พิเศษ" คืนวันที่ 31/12 เวลา 22:00 น.`,
   },
   {
     id: 'wheel',

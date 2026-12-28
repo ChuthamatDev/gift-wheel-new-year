@@ -6,6 +6,7 @@ import {
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
+import { ALL_CAREERS } from '../../constants/careersData';
 
 export function CareerResultsPanel({
   participants,
@@ -55,7 +56,7 @@ export function CareerResultsPanel({
           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-zinc-900 hover:text-white border border-[#E6E1D6] hover:border-zinc-900 text-xs font-semibold text-zinc-800 transition-colors cursor-pointer shrink-0"
         >
           <Images className="w-3.5 h-3.5" />
-          <span>ดูตัวอย่าง 20 อาชีพ</span>
+          <span>ดูรายชื่อ {ALL_CAREERS.length} อาชีพ</span>
         </button>
       </div>
 

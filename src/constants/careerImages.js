@@ -12,12 +12,13 @@ import career11Img from '../../image/career_11.jpg';
 import career12Img from '../../image/career_12.jpg';
 import career13Img from '../../image/career_13.jpg';
 import career14Img from '../../image/career_14.jpg';
-import career15Img from '../../image/career_15.jpg';
+import career20Img from '../../image/career_20.jpg';
 import career16Img from '../../image/career_16.jpg';
 import career18Img from '../../image/career_18.jpg';
 import mOrNewImg from '../../image/m_or_new.jpg';
 import liverpoolImg from '../../image/liverpool.png';
 import manchesterImg from '../../image/manchester.png';
+import career21Img from '../../image/career_21.jpg';
 
 /**
  * Static Vite-bundled image map keyed by career.id.
@@ -39,12 +40,13 @@ export const CAREER_IMAGES = {
   nai_hoi: { src: career12Img, fit: 'cover' },
   morlam_star: { src: career13Img, fit: 'cover' },
   leaky_chef: { src: career14Img, fit: 'cover' },
-  mekong_pirate: { src: career15Img, fit: 'cover' },
+  monk: { src: career20Img, fit: 'cover' },
   truant_student: { src: career16Img, fit: 'cover' },
   prime_minister: { src: career18Img, fit: 'cover' },
   m_or_new: { src: mOrNewImg, fit: 'cover' },
   liverpool_fan: { src: liverpoolImg, fit: 'contain' },
   manutd_fan: { src: manchesterImg, fit: 'contain' },
+  rapper: { src: career21Img, fit: 'cover' },
 };
 
 export function getCareerImage(careerId) {
