@@ -10,6 +10,30 @@ export function getIndexAtPointer(rotation, count) {
 }
 
 /**
+ * Picks a segment index proportionally to each segment's optional `weight` (default 1).
+ * Falls back cleanly to uniform selection when all weights are equal or omitted.
+ */
+export function pickWeightedIndex(segments, rand = Math.random()) {
+  if (!Array.isArray(segments) || segments.length === 0) return -1;
+
+  const weights = segments.map((seg) => {
+    const w = Number(seg?.weight);
+    return Number.isFinite(w) && w > 0 ? w : 1;
+  });
+
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+  const clampedRand = Math.min(Math.max(rand, 0), 1 - Number.EPSILON);
+  let threshold = clampedRand * totalWeight;
+
+  for (let i = 0; i < weights.length; i++) {
+    threshold -= weights[i];
+    if (threshold < 0) return i;
+  }
+
+  return weights.length - 1;
+}
+
+/**
  * Computes a target rotation that always lands strictly inside the middle 50%
  * (25%–75%) of `targetIndex`, preventing pointer ambiguity on slice borders/pins.
  */
