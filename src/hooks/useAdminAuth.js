@@ -1,24 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 
-function hasAdminParam() {
+function checkIsAdminPath() {
   try {
-    return new URLSearchParams(window.location.search).get('admin') === '1';
+    const clean = window.location.pathname.replace(/\/+$/, '') || '/';
+    return clean === '/admin';
   } catch {
     return false;
   }
 }
 
-function stripAdminParam() {
+function replaceToHomePath() {
   try {
     const url = new URL(window.location.href);
-    if (!url.searchParams.has('admin')) return;
+    url.pathname = '/';
     url.searchParams.delete('admin');
-    const cleanPath =
+    const nextUrl =
       url.pathname +
       (url.searchParams.toString() ? `?${url.searchParams.toString()}` : '') +
       url.hash;
-    window.history.replaceState({}, '', cleanPath);
+    window.history.replaceState({}, '', nextUrl);
   } catch {
     // Ignore history errors
   }
@@ -28,7 +29,7 @@ export function useAdminAuth() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminEmail, setAdminEmail] = useState(null);
   const [isAuthLoading, setIsAuthLoading] = useState(isSupabaseConfigured);
-  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+  const [isAdminRoute, setIsAdminRoute] = useState(checkIsAdminPath);
 
   const verifySessionIsAdmin = useCallback(async (session) => {
     if (!supabase || !session?.user) {
@@ -52,14 +53,18 @@ export function useAdminAuth() {
   }, []);
 
   useEffect(() => {
+    const handlePopState = () => {
+      setIsAdminRoute(checkIsAdminPath());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
     let active = true;
-    const requestedAdminLogin = hasAdminParam();
 
     if (!supabase) {
       setIsAuthLoading(false);
-      if (requestedAdminLogin) {
-        setIsAdminModalOpen(true);
-      }
       return;
     }
 
@@ -71,20 +76,14 @@ export function useAdminAuth() {
         if (!active) return;
         setIsAuthLoading(false);
 
-        if (requestedAdminLogin) {
-          if (verified) {
-            stripAdminParam();
-          } else {
-            setIsAdminModalOpen(true);
-          }
+        if (verified && checkIsAdminPath()) {
+          replaceToHomePath();
+          setIsAdminRoute(false);
         }
       })
       .catch(() => {
         if (!active) return;
         setIsAuthLoading(false);
-        if (requestedAdminLogin) {
-          setIsAdminModalOpen(true);
-        }
       });
 
     const {
@@ -105,9 +104,9 @@ export function useAdminAuth() {
     };
   }, [verifySessionIsAdmin]);
 
-  const closeAdminModal = useCallback(() => {
-    setIsAdminModalOpen(false);
-    stripAdminParam();
+  const navigateHomeFromAdmin = useCallback(() => {
+    replaceToHomePath();
+    setIsAdminRoute(false);
   }, []);
 
   const signInAsAdmin = useCallback(async (email, password) => {
@@ -156,8 +155,8 @@ export function useAdminAuth() {
 
     setIsAdmin(true);
     setAdminEmail(data.session.user.email || trimmedEmail);
-    setIsAdminModalOpen(false);
-    stripAdminParam();
+    replaceToHomePath();
+    setIsAdminRoute(false);
     return { ok: true };
   }, []);
 
@@ -167,15 +166,14 @@ export function useAdminAuth() {
     }
     setIsAdmin(false);
     setAdminEmail(null);
-    stripAdminParam();
   }, []);
 
   return {
     isAdmin,
     adminEmail,
     isAuthLoading,
-    isAdminModalOpen,
-    closeAdminModal,
+    isAdminRoute,
+    navigateHomeFromAdmin,
     signInAsAdmin,
     signOutAdmin,
   };

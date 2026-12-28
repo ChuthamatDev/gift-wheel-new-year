@@ -1,25 +1,19 @@
-import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Loader2, ShieldCheck, X } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Loader2,
+  ShieldCheck,
+} from 'lucide-react';
 import { isSupabaseConfigured } from '../../lib/supabaseClient';
 
-export function AdminAuthModal({ isOpen, onClose, onSignIn }) {
+export function AdminLoginPage({ onSignIn, onGoHome }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setErrorMsg('');
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !isSubmitting) onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSubmitting, onClose]);
-
-  if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -37,35 +31,19 @@ export function AdminAuthModal({ isOpen, onClose, onSignIn }) {
   };
 
   return (
-    <div
-      onClick={() => !isSubmitting && onClose()}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/60"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="modal-pop bg-white w-full max-w-[330px] sm:max-w-sm max-h-[88dvh] overflow-y-auto rounded-2xl border-2 border-zinc-900 p-5 sm:p-6"
-      >
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-zinc-900 text-amber-300 text-xs font-bold mb-2">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Admin Access</span>
-            </span>
-            <h2 className="font-display text-xl font-bold text-zinc-900">
-              เข้าสู่ระบบผู้ดูแล (1 Role)
-            </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              สำหรับจัดการเพิ่มและลบรายชื่อผู้ร่วมสนุกเท่านั้น
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <div className="min-h-screen bg-[#FAF8F5] text-zinc-900 flex items-center justify-center p-4">
+      <div className="modal-pop bg-white w-full max-w-[360px] sm:max-w-sm rounded-2xl border-2 border-zinc-900 p-6">
+        <div className="mb-5">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-zinc-900 text-amber-300 text-xs font-bold mb-2">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Admin Portal (/admin)</span>
+          </span>
+          <h1 className="font-display text-2xl font-bold text-zinc-900">
+            เข้าสู่ระบบผู้ดูแล
+          </h1>
+          <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
+            สำหรับ <strong>Admin แพรว</strong> (1 Role 1 คน) เพื่อจัดการรายชื่อและหมุนวงล้อจับสลากของขวัญ
+          </p>
         </div>
 
         {!isSupabaseConfigured ? (
@@ -74,7 +52,7 @@ export function AdminAuthModal({ isOpen, onClose, onSignIn }) {
             `VITE_SUPABASE_ANON_KEY`) จึงยังไม่สามารถยืนยันตัวตน Admin ได้
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-semibold text-zinc-700">
                 อีเมล Admin
@@ -144,6 +122,18 @@ export function AdminAuthModal({ isOpen, onClose, onSignIn }) {
             </button>
           </form>
         )}
+
+        <div className="mt-4 pt-3.5 border-t border-[#E6E1D6] flex justify-center">
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={onGoHome}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 hover:text-zinc-900 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>กลับหน้าหลัก</span>
+          </button>
+        </div>
       </div>
     </div>
   );

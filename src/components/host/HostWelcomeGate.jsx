@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Flame,
@@ -7,14 +7,11 @@ import {
   RotateCcw,
   ShieldAlert,
   Users,
-} from 'lucide-react';
-import { EVENT_INFO } from '../../constants/gameData';
-import {
-  pickOutsiderRoast,
-  pickWelcomeLine,
-} from '../../constants/hostQuotes';
-import { fetchPartySummary } from '../../utils/partySummaryApi';
-import hostPhoto from '../../../image/p-tor.jpg';
+} from "lucide-react";
+import { EVENT_INFO } from "../../constants/gameData";
+import { pickOutsiderRoast, pickWelcomeLine } from "../../constants/hostQuotes";
+import { fetchPartySummary } from "../../utils/partySummaryApi";
+import hostPhoto from "../../../image/p-tor.jpg";
 
 export function HostWelcomeGate({ onEnterParty, onRejectSound }) {
   const [summary, setSummary] = useState(null);
@@ -46,7 +43,7 @@ export function HostWelcomeGate({ onEnterParty, onRejectSound }) {
     onRejectSound();
     setShakeKey((k) => k + 1);
     setOutsiderRoast((prev) =>
-      pickOutsiderRoast(totalCount, prev?.title || '')
+      pickOutsiderRoast(totalCount, prev?.title || ""),
     );
     setIsOutsiderMode(true);
   };
@@ -61,7 +58,7 @@ export function HostWelcomeGate({ onEnterParty, onRejectSound }) {
         {/* Top Editorial Banner */}
         <div
           className={`px-4 py-2.5 border-b border-zinc-900 flex items-center justify-between gap-2 ${
-            isOutsiderMode ? 'bg-red-700 text-white' : 'bg-zinc-900 text-white'
+            isOutsiderMode ? "bg-red-700 text-white" : "bg-zinc-900 text-white"
           }`}
         >
           <span className="inline-flex items-center gap-1.5 text-xs font-bold">
@@ -78,7 +75,7 @@ export function HostWelcomeGate({ onEnterParty, onRejectSound }) {
             )}
           </span>
           <span className="px-2 py-0.5 rounded-md bg-amber-400 text-zinc-950 text-[10px] font-bold shrink-0">
-            ปีใหม่ 2026
+            ปีใหม่ 2027
           </span>
         </div>
 
@@ -89,7 +86,7 @@ export function HostWelcomeGate({ onEnterParty, onRejectSound }) {
             src={hostPhoto}
             alt="เจ้าภาพงานปีใหม่"
             className={`w-full h-[210px] sm:h-[240px] object-cover object-top ${
-              shakeKey > 0 ? 'animate-rev-shake' : ''
+              shakeKey > 0 ? "animate-rev-shake" : ""
             }`}
           />
 
@@ -97,11 +94,11 @@ export function HostWelcomeGate({ onEnterParty, onRejectSound }) {
           <span
             className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-md border border-zinc-950 text-[11px] font-bold -rotate-2 ${
               isOutsiderMode
-                ? 'bg-red-600 text-white'
-                : 'bg-amber-400 text-zinc-950'
+                ? "bg-red-600 text-white"
+                : "bg-amber-400 text-zinc-950"
             }`}
           >
-            {isOutsiderMode ? 'คนนอกห้ามเข้าจ้า!' : 'สวัสดีจ้าวัยรุ่น~'}
+            {isOutsiderMode ? "คนนอกห้ามเข้าจ้า!" : "สวัสดีจ้าวัยรุ่น~"}
           </span>
 
           {/* Live Participant Count Pill from GET /api/party-summary */}
@@ -116,13 +113,13 @@ export function HostWelcomeGate({ onEnterParty, onRejectSound }) {
                 <>
                   <Users className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span>
-                    ผู้ร่วมสนุกตอนนี้{' '}
+                    ผู้ร่วมสนุกตอนนี้{" "}
                     <strong className="text-amber-300 tabular-nums">
                       {totalCount} คน
                     </strong>
                     {assignedCount > 0 && (
                       <span className="text-zinc-300">
-                        {' '}
+                        {" "}
                         (สุ่มแล้ว {assignedCount} คน)
                       </span>
                     )}

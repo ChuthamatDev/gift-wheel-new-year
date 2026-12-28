@@ -4,6 +4,7 @@ import {
   CHANNEL_NAME,
   DEFAULT_PARTICIPANTS,
   getAvailableColors,
+  getValidGiftGivers,
   resolveColorId,
   SESSION_IDENTITY_KEY,
   STORAGE_KEY,
@@ -21,10 +22,29 @@ const BACKUP_POLL_MS = 5000;
 const DEFAULT_SHARED_STATE = {
   participants: DEFAULT_PARTICIPANTS,
   assignments: {},
+  giftDraws: {}, // { [receiverName]: { from, color, time } }
   prizeEliminated: [],
   prizeWinner: null,
   hostRevCount: 0,
 };
+
+function normalizeGiftDraws(rawGiftDraws) {
+  if (!rawGiftDraws || typeof rawGiftDraws !== 'object') return {};
+  const normalized = {};
+  for (const [receiver, draw] of Object.entries(rawGiftDraws)) {
+    if (!draw || typeof draw !== 'object' || !draw.from) continue;
+    const resolvedId = resolveColorId(draw.color);
+    const matchedColor = resolvedId
+      ? ALL_COLORS.find((c) => c.id === resolvedId) || draw.color
+      : null;
+    normalized[receiver] = {
+      from: draw.from,
+      color: matchedColor,
+      time: draw.time || '',
+    };
+  }
+  return normalized;
+}
 
 function normalizeAssignments(rawAssignments) {
   if (!rawAssignments || typeof rawAssignments !== 'object') return {};
@@ -45,6 +65,7 @@ function normalizeSharedState(parsed) {
         ? parsed.participants
         : DEFAULT_PARTICIPANTS,
     assignments: normalizeAssignments(parsed.assignments),
+    giftDraws: normalizeGiftDraws(parsed.giftDraws),
     prizeEliminated: Array.isArray(parsed.prizeEliminated)
       ? parsed.prizeEliminated
       : [],
@@ -415,6 +436,12 @@ export function useSyncedWheelState({ enabled = true } = {}) {
       }
       const nextAssignments = { ...latest.assignments };
       delete nextAssignments[name];
+      const nextGiftDraws = {};
+      for (const [receiver, draw] of Object.entries(latest.giftDraws || {})) {
+        if (receiver !== name && draw?.from !== name) {
+          nextGiftDraws[receiver] = draw;
+        }
+      }
       const nextEliminated = latest.prizeEliminated.filter(
         (e) => e.name !== name
       );
@@ -425,6 +452,7 @@ export function useSyncedWheelState({ enabled = true } = {}) {
         ...latest,
         participants: latest.participants.filter((p) => p !== name),
         assignments: nextAssignments,
+        giftDraws: nextGiftDraws,
         prizeEliminated: nextEliminated,
         prizeWinner: nextWinner,
       });
@@ -500,6 +528,121 @@ export function useSyncedWheelState({ enabled = true } = {}) {
     },
     [applyAndCacheState]
   );
+
+  // Admin-only RPC: Draw 1 gift for `receiver` (derangement-safe, zero deadlock)
+  const commitGiftDraw = useCallback(
+    async (receiver, preferredGiver) => {
+      mutationVersionRef.current += 1;
+      const time = formatThaiTime();
+
+      if (supabase) {
+        setApiLoadingText(`กำลังบันทึกผลจับของขวัญของ "${receiver}"...`);
+        try {
+          const { data, error } = await supabase.rpc(
+            'admin_commit_gift_draw',
+            {
+              p_room_id: WHEEL_ROOM_ID,
+              p_receiver: receiver,
+              p_preferred_giver: preferredGiver || null,
+              p_time: time,
+            }
+          );
+
+          if (error || !data) {
+            console.error('[Supabase] admin_commit_gift_draw error:', error);
+            const isPermError =
+              error?.code === '42501' ||
+              error?.message?.toLowerCase().includes('permission');
+            return {
+              ok: false,
+              reason: isPermError ? 'unauthorized' : 'network_error',
+            };
+          }
+
+          if (data.state) {
+            applyAndCacheState(data.state);
+          }
+          return data;
+        } finally {
+          setApiLoadingText('');
+        }
+      }
+
+      // Offline local fallback
+      const latest = readLocalSharedState();
+      if (!latest.participants.includes(receiver)) {
+        return { ok: false, reason: 'removed_participant' };
+      }
+      if (latest.giftDraws[receiver]) {
+        return {
+          ok: false,
+          reason: 'already_drawn',
+          draw: latest.giftDraws[receiver],
+        };
+      }
+      const validGivers = getValidGiftGivers(
+        latest.participants,
+        latest.giftDraws,
+        receiver
+      );
+      if (validGivers.length === 0) {
+        return { ok: false, reason: 'no_gifts_left' };
+      }
+      const chosenGiver = validGivers.includes(preferredGiver)
+        ? preferredGiver
+        : validGivers[Math.floor(Math.random() * validGivers.length)];
+      const draw = {
+        from: chosenGiver,
+        color: latest.assignments[chosenGiver] || null,
+        time,
+      };
+      applyAndCacheState({
+        ...latest,
+        giftDraws: {
+          ...latest.giftDraws,
+          [receiver]: draw,
+        },
+      });
+      return { ok: true, receiver, draw };
+    },
+    [applyAndCacheState]
+  );
+
+  // Admin-only RPC: Reset all gift exchange draws (for Admin pre-party testing)
+  const resetGiftDraws = useCallback(async () => {
+    mutationVersionRef.current += 1;
+
+    if (supabase) {
+      setApiLoadingText('กำลังรีเซ็ตผลจับของขวัญทั้งหมด...');
+      try {
+        const { data, error } = await supabase.rpc('admin_reset_gift_draws', {
+          p_room_id: WHEEL_ROOM_ID,
+        });
+
+        if (error || !data) {
+          console.error('[Supabase] admin_reset_gift_draws error:', error);
+          const isPermError =
+            error?.code === '42501' ||
+            error?.message?.toLowerCase().includes('permission');
+          return {
+            ok: false,
+            reason: isPermError ? 'unauthorized' : 'network_error',
+          };
+        }
+
+        if (data.state) {
+          applyAndCacheState(data.state);
+        }
+        return data;
+      } finally {
+        setApiLoadingText('');
+      }
+    }
+
+    const latest = readLocalSharedState();
+    applyAndCacheState({ ...latest, giftDraws: {} });
+    return { ok: true };
+  }, [applyAndCacheState]);
 
   // Public RPC: Eliminate 1 participant in Grand Prize mode (atomic FOR UPDATE lock)
   const eliminatePrizeParticipant = useCallback(
@@ -645,6 +788,7 @@ export function useSyncedWheelState({ enabled = true } = {}) {
   return {
     participants: sharedState.participants,
     assignments: sharedState.assignments,
+    giftDraws: sharedState.giftDraws,
     prizeEliminated: sharedState.prizeEliminated,
     prizeWinner: sharedState.prizeWinner,
     hostRevCount: sharedState.hostRevCount,
@@ -656,6 +800,8 @@ export function useSyncedWheelState({ enabled = true } = {}) {
     addParticipant,
     removeParticipant,
     commitColorAssignment,
+    commitGiftDraw,
+    resetGiftDraws,
     eliminatePrizeParticipant,
     incrementHostRev,
     canPersonSpinColor,

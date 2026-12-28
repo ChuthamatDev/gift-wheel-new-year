@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Crown, Lock, Trophy } from 'lucide-react';
+import { Clock, Crown, Gift, Lock, ShieldCheck, Trophy } from 'lucide-react';
 import {
   ALL_COLORS,
   EVENT_INFO,
   getAvailableColors,
+  getValidGiftGivers,
   PRIZE_SLICE_COLORS,
   SESSION_GATE_PASSED_KEY,
 } from './constants/gameData';
@@ -29,11 +30,12 @@ import { Footer, Header, RulesTicker } from './components/layout';
 import {
   ColorResultsPanel,
   ColorThemeModal,
+  GiftExchangePanel,
   PrizeHistoryPanel,
   ResultModal,
   WheelCanvas,
 } from './components/wheel';
-import { AdminAuthModal, IdentityModal } from './components/auth';
+import { AdminLoginPage, IdentityModal } from './components/auth';
 import {
   HostPosterModal,
   HostShowcaseCard,
@@ -46,8 +48,6 @@ function pad2(num) {
 
 function readInitialGatePassed() {
   try {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('admin') === '1') return true;
     return sessionStorage.getItem(SESSION_GATE_PASSED_KEY) === '1';
   } catch {
     return false;
@@ -55,10 +55,11 @@ function readInitialGatePassed() {
 }
 
 export function App() {
-  const [mode, setMode] = useState('color'); // 'color' | 'prize'
+  const [mode, setMode] = useState('color'); // 'color' | 'gift' | 'prize'
   const [isGatePassed, setIsGatePassed] = useState(readInitialGatePassed);
   const [isSpinning, setIsSpinning] = useState(false);
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
+  const [selectedGiftReceiver, setSelectedGiftReceiver] = useState(null);
   const [modalResult, setModalResult] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
   const [previewTheme, setPreviewTheme] = useState(null);
@@ -86,17 +87,20 @@ export function App() {
     isAdmin,
     adminEmail,
     isAuthLoading,
-    isAdminModalOpen,
-    closeAdminModal,
+    isAdminRoute,
+    navigateHomeFromAdmin,
     signInAsAdmin,
     signOutAdmin,
   } = useAdminAuth();
 
-  const isGateAllowed = isGatePassed || isAdmin || isAdminModalOpen;
+  // Only bypass welcome gate if visitor already passed it OR is a genuinely verified Admin
+  const isGateAllowed = isGatePassed || isAdmin;
+  const shouldLoadWheelData = isGateAllowed && !isAdminRoute;
 
   const {
     participants,
     assignments,
+    giftDraws,
     prizeEliminated,
     prizeWinner,
     hostRevCount,
@@ -108,11 +112,13 @@ export function App() {
     addParticipant,
     removeParticipant,
     commitColorAssignment,
+    commitGiftDraw,
+    resetGiftDraws,
     eliminatePrizeParticipant,
     incrementHostRev,
     canPersonSpinColor,
     canSpinPrize,
-  } = useSyncedWheelState({ enabled: isGateAllowed });
+  } = useSyncedWheelState({ enabled: shouldLoadWheelData });
 
   const { isUnlocked, isTimeReached, isTestUnlocked, remaining } =
     usePrizeUnlockTimer();
@@ -125,6 +131,16 @@ export function App() {
     }, 3200);
   }, []);
 
+  // Active receiver queue for Gift Exchange mode (auto-selects first undrawn participant)
+  const activeGiftReceiver = useMemo(() => {
+    const undrawn = participants.filter((p) => !giftDraws[p]);
+    if (undrawn.length === 0) return null;
+    if (selectedGiftReceiver && undrawn.includes(selectedGiftReceiver)) {
+      return selectedGiftReceiver;
+    }
+    return undrawn[0];
+  }, [participants, giftDraws, selectedGiftReceiver]);
+
   const segments = useMemo(() => {
     if (mode === 'color') {
       const available = getAvailableColors(assignments);
@@ -136,10 +152,41 @@ export function App() {
       }));
     }
 
+    if (mode === 'gift') {
+      let giftOwners = [];
+      if (isAdmin && activeGiftReceiver) {
+        giftOwners = getValidGiftGivers(
+          participants,
+          giftDraws,
+          activeGiftReceiver
+        );
+      } else {
+        const usedGivers = new Set(
+          Object.values(giftDraws)
+            .map((d) => d?.from)
+            .filter(Boolean)
+        );
+        giftOwners = participants.filter((p) => !usedGivers.has(p));
+      }
+
+      return giftOwners.map((owner) => {
+        const assignedColor = assignments[owner];
+        const origIdx = Math.max(0, participants.indexOf(owner));
+        const fallbackColor =
+          PRIZE_SLICE_COLORS[origIdx % PRIZE_SLICE_COLORS.length];
+        return {
+          label: owner,
+          hex: assignedColor ? assignedColor.hex : fallbackColor.hex,
+          text: assignedColor ? assignedColor.text : fallbackColor.text,
+          data: owner,
+        };
+      });
+    }
+
     const eliminatedNames = new Set(prizeEliminated.map((e) => e.name));
     const survivors = participants.filter((name) => !eliminatedNames.has(name));
     return survivors.map((name) => {
-      const origIdx = participants.indexOf(name);
+      const origIdx = Math.max(0, participants.indexOf(name));
       const colorStyle =
         PRIZE_SLICE_COLORS[origIdx % PRIZE_SLICE_COLORS.length];
       return {
@@ -149,13 +196,26 @@ export function App() {
         data: name,
       };
     });
-  }, [mode, assignments, participants, prizeEliminated]);
+  }, [
+    mode,
+    assignments,
+    participants,
+    giftDraws,
+    isAdmin,
+    activeGiftReceiver,
+    prizeEliminated,
+  ]);
 
   const myAssignedColor = myIdentity ? assignments[myIdentity] : null;
+  const giftDrawnCount = Object.keys(giftDraws).length;
+
   const canSpin = useMemo(() => {
     if (isSpinning) return false;
     if (mode === 'color') {
       return segments.length > 0 && Boolean(myIdentity) && !myAssignedColor;
+    }
+    if (mode === 'gift') {
+      return isAdmin && Boolean(activeGiftReceiver) && segments.length > 0;
     }
     return isUnlocked && !prizeWinner && segments.length >= 2;
   }, [
@@ -164,15 +224,17 @@ export function App() {
     segments.length,
     myIdentity,
     myAssignedColor,
+    isAdmin,
+    activeGiftReceiver,
     isUnlocked,
     prizeWinner,
   ]);
 
   const spinButtonLabel = useMemo(() => {
     if (isSpinning) {
-      return mode === 'color'
-        ? 'กำลังหมุนวงล้อ...'
-        : 'กำลังหมุนคัดออก... ลุ้นระทึก!';
+      if (mode === 'color') return 'กำลังหมุนวงล้อ...';
+      if (mode === 'gift') return 'กำลังหมุนจับสลากของขวัญ...';
+      return 'กำลังหมุนคัดออก... ลุ้นระทึก!';
     }
     if (mode === 'color') {
       if (!myIdentity) return 'กรุณาเลือกชื่อของคุณก่อน';
@@ -180,6 +242,18 @@ export function App() {
         return `${myIdentity} หมุนรับ${myAssignedColor.name}แล้ว`;
       }
       return `หมุนสุ่มสีให้ "${myIdentity}"`;
+    }
+    if (mode === 'gift') {
+      if (giftDrawnCount >= participants.length && participants.length > 0) {
+        return 'จับสลากของขวัญครบทุกคนแล้ว!';
+      }
+      if (!isAdmin) {
+        return 'เฉพาะ Admin แพรว เท่านั้นที่หมุนได้';
+      }
+      if (!activeGiftReceiver || segments.length === 0) {
+        return 'ไม่มีของขวัญให้หมุนแล้ว';
+      }
+      return `หมุนจับของขวัญให้ "${activeGiftReceiver}"`;
     }
     if (prizeWinner) {
       return `ผู้โชคดีรางวัลใหญ่พิเศษคือ "${prizeWinner.name}"`;
@@ -199,6 +273,10 @@ export function App() {
     mode,
     myIdentity,
     myAssignedColor,
+    giftDrawnCount,
+    participants.length,
+    isAdmin,
+    activeGiftReceiver,
     prizeWinner,
     isUnlocked,
     segments.length,
@@ -213,6 +291,15 @@ export function App() {
       }
       if (!canPersonSpinColor(myIdentity)) {
         showToast(`${myIdentity} หมุนรับสีไปแล้ว หรือไม่พบรายชื่อในระบบ`, 'error');
+        return false;
+      }
+    } else if (mode === 'gift') {
+      if (!isAdmin) {
+        showToast('เฉพาะ Admin แพรว เท่านั้นที่หมุนจับของขวัญได้', 'error');
+        return false;
+      }
+      if (!activeGiftReceiver) {
+        showToast('จับสลากของขวัญครบทุกคนแล้ว!', 'info');
         return false;
       }
     } else {
@@ -232,6 +319,8 @@ export function App() {
     mode,
     myIdentity,
     canPersonSpinColor,
+    isAdmin,
+    activeGiftReceiver,
     isUnlocked,
     canSpinPrize,
     showToast,
@@ -266,6 +355,30 @@ export function App() {
           person: myIdentity,
           color: result.assignedColor,
         });
+      } else if (mode === 'gift') {
+        const receiver = activeGiftReceiver;
+        const result = await commitGiftDraw(receiver, winningSegment.data);
+        if (!result.ok) {
+          showToast(
+            result.reason === 'unauthorized'
+              ? 'ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบที่ /admin)'
+              : result.reason === 'already_drawn'
+                ? `${receiver} จับของขวัญไปแล้ว`
+                : result.reason === 'network_error'
+                  ? 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+                  : 'ไม่สามารถบันทึกผลจับของขวัญได้',
+            'error'
+          );
+          return;
+        }
+        playWinSound();
+        confettiRef.current?.launch();
+        setModalResult({
+          type: 'gift_draw',
+          receiver: result.receiver || receiver,
+          from: result.draw.from,
+          color: result.draw.color || assignments[result.draw.from] || null,
+        });
       } else {
         const result = await eliminatePrizeParticipant(winningSegment.data);
         if (!result.ok) {
@@ -293,7 +406,10 @@ export function App() {
     [
       mode,
       myIdentity,
+      activeGiftReceiver,
+      assignments,
       commitColorAssignment,
+      commitGiftDraw,
       eliminatePrizeParticipant,
       playWinSound,
       playEliminateSound,
@@ -372,12 +488,11 @@ export function App() {
   useEffect(() => {
     if (hasAutoPromptedTourRef.current) return;
     if (
-      !isGateAllowed ||
+      !shouldLoadWheelData ||
       isInitialLoading ||
       isAuthLoading ||
       !myIdentity ||
       isIdentityModalOpen ||
-      isAdminModalOpen ||
       Boolean(modalResult) ||
       isHostPosterOpen
     ) {
@@ -397,12 +512,11 @@ export function App() {
       // Ignore
     }
   }, [
-    isGateAllowed,
+    shouldLoadWheelData,
     isInitialLoading,
     isAuthLoading,
     myIdentity,
     isIdentityModalOpen,
-    isAdminModalOpen,
     modalResult,
     isHostPosterOpen,
   ]);
@@ -417,6 +531,12 @@ export function App() {
     async (email, password) => {
       const res = await signInAsAdmin(email, password);
       if (res.ok) {
+        try {
+          sessionStorage.setItem(SESSION_GATE_PASSED_KEY, '1');
+        } catch {
+          // Ignore
+        }
+        setIsGatePassed(true);
         showToast('เข้าสู่ระบบสิทธิ์ Admin เรียบร้อยแล้ว', 'success');
       }
       return res;
@@ -453,7 +573,7 @@ export function App() {
         } else if (res.reason === 'duplicate') {
           showToast(`มีชื่อ "${name}" อยู่ในรายชื่อแล้ว`, 'error');
         } else if (res.reason === 'unauthorized') {
-          showToast('ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบผ่าน ?admin=1)', 'error');
+          showToast('ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบที่ /admin)', 'error');
         } else if (res.reason === 'network_error') {
           showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่', 'error');
         }
@@ -470,11 +590,11 @@ export function App() {
       showToast('ต้องมีรายชื่อผู้ร่วมสนุกอย่างน้อย 2 คน', 'error');
       return;
     }
-    const hasAssigned = Boolean(assignments[name]);
+    const hasAssigned = Boolean(assignments[name] || giftDraws[name]);
     setConfirmState({
       title: 'ยืนยันการลบรายชื่อ',
       message: hasAssigned
-        ? `คุณต้องการลบ "${name}" ออกจากรายชื่อใช่หรือไม่? (สีและผลคัดออกของ ${name} จะถูกล้างออกด้วย)`
+        ? `คุณต้องการลบ "${name}" ออกจากรายชื่อใช่หรือไม่? (สี ผลจับของขวัญ และผลคัดออกของ ${name} จะถูกล้างออกด้วย)`
         : `คุณต้องการลบ "${name}" ออกจากรายชื่อใช่หรือไม่?`,
       confirmLabel: 'ลบรายชื่อ',
       variant: 'danger',
@@ -484,7 +604,7 @@ export function App() {
         if (res.ok) {
           showToast(`ลบ "${name}" ออกจากรายชื่อแล้ว`, 'info');
         } else if (res.reason === 'unauthorized') {
-          showToast('ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบผ่าน ?admin=1)', 'error');
+          showToast('ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบที่ /admin)', 'error');
         } else if (res.reason === 'min_participants') {
           showToast('ต้องมีรายชื่อผู้ร่วมสนุกอย่างน้อย 2 คน', 'error');
         } else if (res.reason === 'network_error') {
@@ -494,9 +614,52 @@ export function App() {
     });
   };
 
-  const tickerText = `งบของขวัญ 150 บาท/ท่าน • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ) • ต้องการเพิ่ม/ลบ/แก้ไขรายชื่อ ติดต่อ Admin แพรว • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
+  const handleRequestResetGiftDraws = () => {
+    if (!isAdmin) return;
+    setConfirmState({
+      title: 'รีเซ็ตผลจับของขวัญทั้งหมด?',
+      message:
+        'ผลจับสลากแลกของขวัญของทุกคนจะถูกล้างออกเพื่อเริ่มหมุนใหม่ (ผลสุ่มสีและรางวัลใหญ่พิเศษจะไม่ถูกลบ)',
+      confirmLabel: 'รีเซ็ตผลจับของขวัญ',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmState(null);
+        const res = await resetGiftDraws();
+        if (res.ok) {
+          setSelectedGiftReceiver(null);
+          showToast('รีเซ็ตผลจับของขวัญทั้งหมดเรียบร้อยแล้ว', 'info');
+        } else if (res.reason === 'unauthorized') {
+          showToast('ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบที่ /admin)', 'error');
+        } else {
+          showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่', 'error');
+        }
+      },
+    });
+  };
 
+  const tickerText = `งบของขวัญ 150 บาท/ท่าน • จับสลากของขวัญ (Admin แพรว หมุนให้สดๆ) • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (ทุกคนหมุนได้ คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม • ต้องการเพิ่ม/ลบ/แก้ไขรายชื่อ ติดต่อ Admin แพรว • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
+
+  // Dedicated /admin route (isolated from main app & welcome gate — zero data leak!)
+  if (isAdminRoute && !isAdmin) {
+    if (isAuthLoading) {
+      return <InitialLoadingScreen />;
+    }
+    return (
+      <>
+        <ToastContainer toasts={toasts} />
+        <AdminLoginPage
+          onSignIn={handleAdminSignIn}
+          onGoHome={navigateHomeFromAdmin}
+        />
+      </>
+    );
+  }
+
+  // Cheeky Host Welcome Gatekeeper (protects participant list from outsiders)
   if (!isGateAllowed) {
+    if (isAuthLoading) {
+      return <InitialLoadingScreen />;
+    }
     return (
       <HostWelcomeGate
         onEnterParty={handlePassWelcomeGate}
@@ -573,6 +736,47 @@ export function App() {
                     เหลือสีในวงล้อ {segments.length} จาก {ALL_COLORS.length} สี
                   </p>
                 </>
+              ) : mode === 'gift' ? (
+                giftDrawnCount >= participants.length &&
+                participants.length > 0 ? (
+                  <>
+                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                      <Gift className="w-4 h-4 text-emerald-700" />
+                      <span className="font-display text-base sm:text-lg font-bold text-emerald-950">
+                        จับสลากแลกของขวัญครบทั้ง {participants.length} คนแล้ว!
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-500 mt-1">
+                      ตรวจสอบผลจับคู่ของขวัญได้ในตารางฝั่งขวา
+                    </p>
+                  </>
+                ) : isAdmin ? (
+                  <>
+                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-amber-50 border border-amber-300">
+                      <ShieldCheck className="w-4 h-4 text-zinc-900" />
+                      <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
+                        คิวรับของขวัญ: {activeGiftReceiver}
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-500 mt-1">
+                      ของขวัญบนวงล้อ {segments.length} ชิ้น (ตัดของ{' '}
+                      {activeGiftReceiver} ออกอัตโนมัติ)
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6]">
+                      <Gift className="w-4 h-4 text-amber-700" />
+                      <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
+                        วงล้อจับสลากของขวัญ (ดูผลสด)
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-500 mt-1">
+                      เฉพาะ Admin แพรว เป็นผู้หมุน • จับแล้ว {giftDrawnCount} จาก{' '}
+                      {participants.length} คน
+                    </p>
+                  </>
+                )
               ) : prizeWinner ? (
                 <>
                   <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-amber-100 border border-amber-300">
@@ -613,15 +817,15 @@ export function App() {
                     )}
                   </div>
                   <p className="text-xs text-zinc-500 mt-1">
-                    วงล้อชี้ชื่อใคร = ตกรอบ! • เหลือผู้รอดชีวิต {segments.length}{' '}
-                    คน
+                    ทุกคนหมุนได้! วงล้อชี้ชื่อใคร = ตกรอบ • เหลือผู้รอดชีวิต{' '}
+                    {segments.length} คน
                   </p>
                 </>
               )}
             </div>
 
             <WheelCanvas
-              key={mode}
+              key={`${mode}-${mode === 'gift' ? activeGiftReceiver || 'done' : ''}`}
               segments={segments}
               canSpin={canSpin}
               isSpinning={isSpinning}
@@ -632,7 +836,7 @@ export function App() {
             />
           </section>
 
-          {/* Right: Results / Elimination Board + Host Showcase */}
+          {/* Right: Results / Gift Exchange / Elimination Board + Host Showcase */}
           <aside className="lg:col-span-5 flex flex-col gap-4">
             {mode === 'color' ? (
               <>
@@ -646,6 +850,26 @@ export function App() {
                   onRequestDelete={handleRequestDeleteParticipant}
                   onPreviewTheme={setPreviewTheme}
                   onToast={showToast}
+                />
+                <HostShowcaseCard
+                  quote={hostQuote}
+                  hostRevCount={hostRevCount}
+                  onRevHost={handleRevHost}
+                  onNextQuote={handleNextHostQuote}
+                  onOpenPoster={handleOpenHostPoster}
+                />
+              </>
+            ) : mode === 'gift' ? (
+              <>
+                <GiftExchangePanel
+                  participants={participants}
+                  assignments={assignments}
+                  giftDraws={giftDraws}
+                  selectedReceiver={activeGiftReceiver}
+                  isAdmin={isAdmin}
+                  isSpinning={isSpinning}
+                  onSelectReceiver={setSelectedGiftReceiver}
+                  onRequestResetGiftDraws={handleRequestResetGiftDraws}
                 />
                 <HostShowcaseCard
                   quote={hostQuote}
@@ -692,7 +916,7 @@ export function App() {
 
       {/* Modals */}
       <IdentityModal
-        isOpen={(!myIdentity || isIdentityModalOpen) && !isAdminModalOpen}
+        isOpen={!myIdentity || isIdentityModalOpen}
         participants={participants}
         assignments={assignments}
         currentIdentity={myIdentity}
@@ -710,12 +934,6 @@ export function App() {
         confirmState={confirmState}
         onConfirm={() => confirmState?.onConfirm?.()}
         onCancel={() => setConfirmState(null)}
-      />
-
-      <AdminAuthModal
-        isOpen={isAdminModalOpen}
-        onClose={closeAdminModal}
-        onSignIn={handleAdminSignIn}
       />
 
       <ColorThemeModal

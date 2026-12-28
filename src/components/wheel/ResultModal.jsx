@@ -102,6 +102,54 @@ export function ResultModal({ result, onClose, onRevealWinner }) {
     );
   }
 
+  if (result.type === 'gift_draw') {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/60">
+        <div className="modal-pop bg-white w-full max-w-[340px] sm:max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border-2 border-zinc-900 p-5 sm:p-7 text-center">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 mx-auto mb-2.5 rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700">
+            <Gift className="w-6 h-6 sm:w-7 sm:h-7" />
+          </div>
+
+          <p className="text-xs sm:text-sm text-zinc-500 font-medium mb-1">
+            ผลจับสลากแลกของขวัญปีใหม่
+          </p>
+
+          <h3 className="font-display text-2xl sm:text-3xl font-bold text-zinc-900 mb-3">
+            {result.receiver}
+          </h3>
+
+          <div className="my-3 p-4 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] flex flex-col items-center gap-2">
+            <span className="text-xs text-zinc-500">ได้รับของขวัญของ</span>
+            <p className="font-display text-2xl sm:text-3xl font-bold text-zinc-900">
+              {result.from}
+            </p>
+            {result.color && (
+              <span
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs sm:text-sm font-bold border border-black/15"
+                style={{
+                  backgroundColor: result.color.hex,
+                  color: result.color.text,
+                }}
+              >
+                ธีม{result.color.name}
+              </span>
+            )}
+          </div>
+
+          <div className="mt-5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-2.5 sm:py-3 px-5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-display font-bold text-sm sm:text-base transition-colors cursor-pointer"
+            >
+              รับทราบและปิดหน้าต่าง
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/55">
       <div className="modal-pop bg-white w-full max-w-[340px] sm:max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border-2 border-zinc-900 p-5 sm:p-7 text-center">

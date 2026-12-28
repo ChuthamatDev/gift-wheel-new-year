@@ -1,4 +1,5 @@
 import {
+  Gift,
   HelpCircle,
   Lock,
   Palette,
@@ -33,7 +34,7 @@ export function Header({
           </h1>
         </div>
 
-        {/* Mobile Quick Actions: Help Tour + Sound Toggle */}
+        {/* Mobile Quick Actions: Identity + Help + Sound */}
         <div className="lg:hidden flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -61,59 +62,74 @@ export function Header({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
+      <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between lg:justify-end gap-2">
         {/* Identity Pill */}
         <button
           type="button"
           data-tour="identity"
           disabled={isSpinning}
           onClick={onOpenIdentityModal}
-          className="px-3 py-1.5 sm:py-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-xs sm:text-sm font-medium text-zinc-900 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          className="px-3 py-1.5 sm:py-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-xs sm:text-sm font-medium text-zinc-900 flex items-center justify-center sm:justify-start gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
         >
           <User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-600" />
           <span>
-            <span className="hidden sm:inline">ตัวตน: </span>
+            ตัวตน:{' '}
             <strong className="font-display">{myIdentity || 'เลือกชื่อ'}</strong>
           </span>
-          <span className="text-[11px] sm:text-xs text-zinc-500 underline">
+          <span className="text-[11px] sm:text-xs text-zinc-500 underline ml-0.5">
             เปลี่ยน
           </span>
         </button>
 
-        {/* Mode Switcher */}
+        {/* 3-Tab Mode Switcher (full-width 3 equal columns on mobile) */}
         <div
           data-tour="mode"
-          className="bg-white border border-[#E6E1D6] p-1 rounded-xl flex items-center gap-1"
+          className="w-full sm:w-auto bg-white border border-[#E6E1D6] p-1 rounded-xl grid grid-cols-3 sm:flex items-center gap-1"
         >
           <button
             type="button"
             disabled={isSpinning}
             onClick={() => onSwitchMode('color')}
-            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2 sm:px-3 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'color'
                 ? 'bg-zinc-900 text-white'
                 : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
             }`}
           >
-            <Palette className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <Palette className="w-3.5 h-3.5 shrink-0" />
             <span>สุ่มสี ({ALL_COLORS.length})</span>
           </button>
+
+          <button
+            type="button"
+            disabled={isSpinning}
+            onClick={() => onSwitchMode('gift')}
+            className={`px-2 sm:px-3 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+              mode === 'gift'
+                ? 'bg-zinc-900 text-white'
+                : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
+            }`}
+          >
+            <Gift className="w-3.5 h-3.5 shrink-0" />
+            <span>จับของขวัญ</span>
+          </button>
+
           <button
             type="button"
             disabled={isSpinning}
             onClick={() => onSwitchMode('prize')}
-            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2 sm:px-3 py-1.5 rounded-lg font-display font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
               mode === 'prize'
                 ? 'bg-zinc-900 text-white'
                 : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
             }`}
           >
             {!isUnlocked && !prizeWinner ? (
-              <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Lock className="w-3.5 h-3.5 shrink-0" />
             ) : (
-              <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Trophy className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span>รางวัลใหญ่พิเศษ</span>
+            <span className="truncate">รางวัลใหญ่พิเศษ</span>
           </button>
         </div>
 

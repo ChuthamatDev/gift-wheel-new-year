@@ -72,7 +72,9 @@ export const HostPosterModal = forwardRef(function HostPosterModal(
             rel: 0,
             playsinline: 1,
             enablejsapi: 1,
-            origin: window.location.origin,
+            ...(window.location.protocol === 'https:'
+              ? { origin: window.location.origin }
+              : {}),
           },
           events: {
             onReady: (event) => {

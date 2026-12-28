@@ -80,3 +80,35 @@ export const SOUND_STORAGE_KEY = 'ny_gift_wheel_sound_v1';
 export const SESSION_IDENTITY_KEY = 'ny_gift_wheel_tab_identity_v2';
 export const SESSION_GATE_PASSED_KEY = 'ny_gift_wheel_gate_passed_v1';
 export const CHANNEL_NAME = 'ny_gift_wheel_sync_channel';
+
+/**
+ * Computes valid gift givers for `receiver` while guaranteeing zero Secret Santa deadlock
+ * (neither `receiver` nor the final remaining receiver can ever be forced to draw their own gift).
+ */
+export function getValidGiftGivers(participants, giftDraws, receiver) {
+  if (!receiver || !participants.includes(receiver) || giftDraws[receiver]) {
+    return [];
+  }
+
+  const usedGivers = new Set(
+    Object.values(giftDraws)
+      .map((d) => d?.from)
+      .filter(Boolean)
+  );
+
+  const undrawnOthers = participants.filter(
+    (p) => p !== receiver && !giftDraws[p]
+  );
+
+  const valid = participants.filter(
+    (p) => p !== receiver && !usedGivers.has(p)
+  );
+
+  // Deadlock prevention: when 1 other undrawn receiver remains and their own gift is still in the pool,
+  // current receiver MUST draw that person's gift so the last person is never left with their own.
+  if (undrawnOthers.length === 1 && valid.includes(undrawnOthers[0])) {
+    return [undrawnOthers[0]];
+  }
+
+  return valid;
+}

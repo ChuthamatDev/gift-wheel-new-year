@@ -26,7 +26,7 @@
 | **PostgreSQL (JSONB)** | Supabase Postgres | ตาราง `public.wheel_state` เก็บรายชื่อ ผลสุ่มสี ผลคัดออก ผู้ชนะ และยอดเบิ้ลรถ |
 | **Supabase Realtime** | WebSocket (`postgres_changes`) | ซิงค์ข้อมูลอัปเดตข้ามทุกมือถือและทุกเบราว์เซอร์แบบเรียลไทม์ |
 | **Row Level Security (RLS) & RPC** | PostgreSQL `SECURITY DEFINER` + `FOR UPDATE` | ล็อกสิทธิ์แก้ตารางตรงๆ และบังคับสิทธิ์ Admin (1 Role 1 คน) ผ่าน `public.app_admins` + RPC |
-| **Supabase Auth** | Email + Password (1 Admin Account) | ยืนยันตัวตน Admin ผ่าน URL ลับ `?admin=1` สำหรับเพิ่ม/ลบรายชื่อเท่านั้น |
+| **Supabase Auth** | Email + Password (1 Admin Account) | ยืนยันตัวตน Admin ผ่านหน้าแยก `/admin` สำหรับเพิ่ม/ลบรายชื่อและหมุนจับของขวัญ |
 | **Web Storage & BroadcastChannel** | `sessionStorage`, `localStorage`, `BroadcastChannel` | เก็บตัวตนประจำแท็บ (`sessionStorage`), cache ข้อมูล และ fallback ออฟไลน์/ข้ามแท็บ |
 
 ### Audio, Media & Social Preview
@@ -48,9 +48,12 @@
 
 1. **โหมดสุ่มสี (12 สีหลัก) & สิทธิ์ Admin (1 Role, 1 คน):**
    - เลือกตัวตนก่อนหมุน (`sessionStorage`) และหมุนรับสีได้ **ท่านละ 1 ครั้ง ล็อกผลถาวร**
-   - **เฉพาะ Admin คนเดียว** ที่ล็อกอินผ่าน URL ลับ `?admin=1` (Supabase Auth + ล็อกสิทธิ์ระดับฐานข้อมูลผ่าน `app_admins` และ RPC) จึงจะเห็นและใช้งานการเพิ่ม/ลบรายชื่อได้ (พร้อม Pop-up ยืนยันทุกครั้ง และแก้ไขได้ตลอดเวลา)
+   - **เฉพาะ Admin คนเดียว** ที่ล็อกอินผ่านหน้า **`/admin`** (Supabase Auth + ล็อกสิทธิ์ระดับฐานข้อมูลผ่าน `app_admins` และ RPC) จึงจะเพิ่ม/ลบรายชื่อและหมุน **จับของขวัญ** ได้
    - รองรับผู้เล่นไม่จำกัดจำนวน (1–12 คนได้สีไม่ซ้ำ เกิน 12 คนวนรอบสีใหม่อัตโนมัติ)
-2. **โหมดรางวัลใหญ่พิเศษ (Last Person Standing):**
+2. **โหมดจับสลากของขวัญ (เฉพาะ Admin หมุน • ทุกคนดูสด):**
+   - ดึงรายชื่อของขวัญและสีธีมของแต่ละคนขึ้นวงล้ออัตโนมัติ ตัดของขวัญตัวเองออกและกัน Deadlock คนสุดท้ายจับได้ของตัวเอง 100%
+   - ซิงค์ผลให้ทุกคนดูเรียลไทม์ พร้อมปุ่มรีเซ็ตผลจับของขวัญสำหรับ Admin ทดสอบก่อนวันจริง
+3. **โหมดรางวัลใหญ่พิเศษ (Last Person Standing — ทุกคนหมุนได้):**
    - ล็อกเวลาเปิดหมุนไว้ที่ **31/12/2026 เวลา 22:00 น. (UTC+7)** พร้อมตัวนับถอยหลังเรียลไทม์ (รองรับ `?unlockPrize=1` สำหรับผู้จัดทดสอบ)
    - หมุนคัดออกทีละคนพร้อม Pop-up ข้อความกวนสายปั่นและเสียงเอฟเฟกต์ คนสุดท้ายรับรางวัลใหญ่พิเศษพร้อมพลุกระดาษ
 3. **การ์ดเจ้าภาพสายปั่น & คำคมทรงเอ:**
@@ -91,8 +94,8 @@
 │   ├── components/
 │   │   ├── ui/                    # Reusable UI primitives (ConfirmModal, LoadingOverlay, ToastContainer, ConfettiOverlay)
 │   │   ├── layout/                # Page chrome (Header, RulesTicker, Footer)
-│   │   ├── wheel/                 # WheelCanvas, ColorResultsPanel, ColorThemeModal, PrizeHistoryPanel, ResultModal
-│   │   ├── auth/                  # IdentityModal, AdminAuthModal (?admin=1)
+│   │   ├── wheel/                 # WheelCanvas, ColorResultsPanel, ColorThemeModal, GiftExchangePanel, PrizeHistoryPanel, ResultModal
+│   │   ├── auth/                  # IdentityModal, AdminLoginPage (/admin)
 │   │   ├── host/                  # HostShowcaseCard, HostPosterModal (YouTube 01:08)
 │   │   └── index.js               # Barrel export รวมทุกกลุ่ม Component
 │   ├── App.jsx
@@ -132,7 +135,7 @@ on conflict (single_admin_guard) do update
 VITE_SUPABASE_URL=https://your-project-id.supabase.co
 VITE_SUPABASE_ANON_KEY=your-supabase-anon-or-publishable-key
 ```
-6. เข้าหน้าเว็บด้วย URL ลับ **`/?admin=1`** เพื่อเข้าสู่ระบบ Admin สำหรับเพิ่ม/ลบรายชื่อ
+6. เข้าหน้า **`/admin`** เพื่อเข้าสู่ระบบ Admin สำหรับเพิ่ม/ลบรายชื่อและหมุนวงล้อจับสลากของขวัญ
 
 ### 3. รันโหมดพัฒนาและ Build Production
 ```bash
