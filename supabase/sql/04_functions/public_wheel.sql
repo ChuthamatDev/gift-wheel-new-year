@@ -145,7 +145,7 @@ declare
     {"id":"song_a_kratom","wheelLabel":"ทรงเอน้ำท่อม","title":"ทรงเอพ่อค้าน้ำท่อมในตำนาน","weight":1},
     {"id":"dubai_sheikh","wheelLabel":"เศรษฐีดูไบ","title":"ชีคเศรษฐีดูไบ บ่อน้ำมัน","weight":1},
     {"id":"arab_tycoon","wheelLabel":"อาหรับสายเปย์","title":"ท่านชีคอาหรับสายเปย์","weight":1},
-    {"id":"village_exorcist","wheelLabel":"หมอดูสายมู","title":"อาจารย์คง หมอดูไพ่ทาโรต์สายมู","weight":1},
+    {"id":"soldier","wheelLabel":"ทหาร","title":"พลทหารสุดตึง แห่งบ้านแปดอุ้ม","weight":1},
     {"id":"somtam_queen","wheelLabel":"แม่ค้ารถเข็น","title":"แม่ค้ารถเข็นผลไม้-ส้มตำปากแจ๋ว","weight":1},
     {"id":"rich_young_boss","wheelLabel":"เสี่ยสายเปย์","title":"เสี่ยสายเปย์ขับรถหรู","weight":1},
     {"id":"night_guard","wheelLabel":"รปภ. กะดึก","title":"ยามกะดึกผู้พิทักษ์หมู่บ้าน","weight":1},
@@ -156,7 +156,7 @@ declare
     {"id":"leaky_chef","wheelLabel":"เชฟกระทะรั่ว","title":"เชฟมิชลินกระทะรั่ว","weight":1},
     {"id":"mekong_pirate","wheelLabel":"โจรสลัด","title":"กัปตันโจรสลัดลุ่มน้ำโขง","weight":1},
     {"id":"truant_student","wheelLabel":"เด็กนักเรียน","title":"นักเรียนมัธยมสายโดดเรียน","weight":1},
-    {"id":"shady_doctor","wheelLabel":"หมอเถื่อน","title":"คุณหมอคลินิกเถื่อนข้างวัด","weight":1},
+    {"id":"prime_minister","wheelLabel":"ท่านนายก","title":"ท่านนายกรัฐมนตรีสุดตึง","weight":1},
     {"id":"m_or_new","wheelLabel":"เอ็มออนิว","title":"เอ็มออนิว ตัวตึงกระบะซิ่ง","weight":5},
     {"id":"liverpool_fan","wheelLabel":"เด็กหงส์","title":"แฟนหงส์แดง ลิเวอร์พูล (YNWA)","weight":1},
     {"id":"manutd_fan","wheelLabel":"เด็กผี","title":"แฟนผีแดง แมนเชสเตอร์ ยูไนเต็ด","weight":5}
