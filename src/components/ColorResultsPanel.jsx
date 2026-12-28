@@ -1,4 +1,4 @@
-import { Lock, Plus, Trash2 } from 'lucide-react';
+import { Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 export function ColorResultsPanel({
@@ -6,7 +6,7 @@ export function ColorResultsPanel({
   assignments,
   myIdentity,
   isSpinning,
-  isListLocked,
+  isAdmin,
   onRequestAdd,
   onRequestDelete,
   onToast,
@@ -16,7 +16,7 @@ export function ColorResultsPanel({
 
   const handleSubmitAdd = (e) => {
     e.preventDefault();
-    if (isSpinning || isListLocked) return;
+    if (isSpinning || !isAdmin) return;
     const trimmed = newName.trim();
     if (!trimmed) {
       onToast('กรุณากรอกชื่อผู้ร่วมสนุกก่อนเพิ่ม', 'error');
@@ -32,28 +32,31 @@ export function ColorResultsPanel({
   return (
     <div className="bg-white rounded-2xl border border-[#E6E1D6] p-4 sm:p-5 flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-900">
-          ตารางผลสุ่มสี ({participants.length} คน)
-        </h2>
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-900 truncate">
+            ตารางผลสุ่มสี ({participants.length} คน)
+          </h2>
+          {isAdmin && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 text-amber-300 text-[10px] font-bold shrink-0">
+              <ShieldCheck className="w-3 h-3" />
+              <span>Admin</span>
+            </span>
+          )}
+        </div>
         <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold shrink-0">
           {assignedCount} / {participants.length} คน
         </span>
       </div>
 
-      {/* Add Participant Form */}
-      {isListLocked ? (
-        <div className="px-3 py-2 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-500 flex items-center gap-1.5">
-          <Lock className="w-3.5 h-3.5 shrink-0" />
-          <span>ล็อกการเพิ่ม/ลบรายชื่อ เนื่องจากเริ่มคัดออกรางวัลใหญ่พิเศษแล้ว</span>
-        </div>
-      ) : (
+      {/* Add Participant Form — visible ONLY to verified single Admin */}
+      {isAdmin && (
         <form onSubmit={handleSubmitAdd} className="flex gap-2">
           <input
             type="text"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             disabled={isSpinning}
-            placeholder="เพิ่มรายชื่อใหม่..."
+            placeholder="เพิ่มรายชื่อใหม่ (เฉพาะ Admin)..."
             maxLength={24}
             className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] focus:border-zinc-900 focus:bg-white focus:outline-none text-sm text-zinc-900 placeholder:text-zinc-400"
           />
@@ -68,7 +71,7 @@ export function ColorResultsPanel({
         </form>
       )}
 
-      {/* 2 columns on mobile/tablet, compact 1 column on desktop without inner scroll clipping */}
+      {/* 2 columns on mobile/tablet, compact 1 column on desktop */}
       <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5 sm:gap-2">
         {participants.map((name, idx) => {
           const assigned = assignments[name];
@@ -123,7 +126,7 @@ export function ColorResultsPanel({
                   </span>
                 )}
 
-                {!isListLocked && (
+                {isAdmin && (
                   <button
                     type="button"
                     disabled={isSpinning}

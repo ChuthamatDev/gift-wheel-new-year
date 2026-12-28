@@ -1,11 +1,12 @@
--- 1. สร้างตารางเก็บข้อมูลวงล้อกลางของทุกคน
+-- =====================================================================
+-- 1. ตารางหลักเก็บข้อมูลวงล้อกลางของทุกคน
+-- =====================================================================
 create table if not exists public.wheel_state (
   id text primary key,
   state jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now()
 );
 
--- 2. เพิ่มข้อมูลเริ่มต้น (ห้อง new_year_2026)
 insert into public.wheel_state (id, state)
 values (
   'new_year_2026',
@@ -19,7 +20,28 @@ values (
 )
 on conflict (id) do nothing;
 
--- 3. เปิด Row Level Security (RLS) และอนุญาตให้ผู้ร่วมสนุกอ่าน/อัปเดตได้
+-- =====================================================================
+-- 2. ตารางสิทธิ์ Admin (บังคับ 1 Role, 1 คน ด้วย single_admin_guard UNIQUE)
+-- =====================================================================
+create table if not exists public.app_admins (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  email text unique not null,
+  role text not null default 'admin' check (role = 'admin'),
+  single_admin_guard boolean not null default true unique check (single_admin_guard = true),
+  created_at timestamptz not null default now()
+);
+
+alter table public.app_admins enable row level security;
+
+drop policy if exists "Admin can read own row" on public.app_admins;
+create policy "Admin can read own row"
+  on public.app_admins for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+-- =====================================================================
+-- 3. ล็อกสิทธิ์ตาราง wheel_state (อ่านได้ทุกคน แต่ห้ามแก้ตารางตรงๆ — ต้องผ่าน RPC เท่านั้น)
+-- =====================================================================
 alter table public.wheel_state enable row level security;
 
 drop policy if exists "Allow public read wheel_state" on public.wheel_state;
@@ -28,17 +50,9 @@ create policy "Allow public read wheel_state"
   using (true);
 
 drop policy if exists "Allow public insert wheel_state" on public.wheel_state;
-create policy "Allow public insert wheel_state"
-  on public.wheel_state for insert
-  with check (true);
-
 drop policy if exists "Allow public update wheel_state" on public.wheel_state;
-create policy "Allow public update wheel_state"
-  on public.wheel_state for update
-  using (true)
-  with check (true);
 
--- 4. เปิด Realtime ให้ทุกเครื่องได้รับข้อมูลอัปเดตทันทีผ่าน WebSocket
+-- เปิด Realtime ให้ทุกเครื่องได้รับข้อมูลอัปเดตทันทีผ่าน WebSocket
 do $$
 begin
   if not exists (
@@ -51,3 +65,422 @@ begin
     alter publication supabase_realtime add table public.wheel_state;
   end if;
 end $$;
+
+-- =====================================================================
+-- 4. ฟังก์ชันตรวจสอบสิทธิ์ Admin ปัจจุบัน
+-- =====================================================================
+create or replace function public.is_current_user_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select auth.uid() is not null
+    and exists (
+      select 1
+      from public.app_admins
+      where user_id = auth.uid()
+        and role = 'admin'
+    );
+$$;
+
+grant execute on function public.is_current_user_admin() to anon, authenticated;
+
+-- Helper: ล็อกแถวห้องและสร้างค่าเริ่มต้นถ้ายังไม่มี
+create or replace function public._ensure_and_lock_wheel_room(p_room_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_default jsonb := '{
+    "participants": ["ตี๋", "ฟิว", "ต่อ", "ไนท์", "แป๊บ", "ฟ้า", "แพรว", "ป๋อ", "โบ้"],
+    "assignments": {},
+    "prizeEliminated": [],
+    "prizeWinner": null,
+    "hostRevCount": 0
+  }'::jsonb;
+begin
+  insert into public.wheel_state (id, state)
+  values (p_room_id, v_default)
+  on conflict (id) do nothing;
+
+  select state into v_state
+  from public.wheel_state
+  where id = p_room_id
+  for update;
+
+  return coalesce(v_state, v_default);
+end;
+$$;
+
+revoke all on function public._ensure_and_lock_wheel_room(text) from public, anon, authenticated;
+
+-- =====================================================================
+-- 5. Admin-Only RPCs: เพิ่มและลบรายชื่อผู้ร่วมสนุก (ได้ตลอดเวลา เฉพาะ Admin เท่านั้น)
+-- =====================================================================
+create or replace function public.admin_add_participant(
+  p_room_id text,
+  p_name text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name text;
+  v_state jsonb;
+  v_participants jsonb;
+  v_next jsonb;
+begin
+  if not public.is_current_user_admin() then
+    return jsonb_build_object('ok', false, 'reason', 'unauthorized');
+  end if;
+
+  v_name := btrim(coalesce(p_name, ''));
+  if char_length(v_name) = 0 or char_length(v_name) > 24 then
+    return jsonb_build_object('ok', false, 'reason', 'empty');
+  end if;
+
+  v_state := public._ensure_and_lock_wheel_room(p_room_id);
+  v_participants := coalesce(v_state->'participants', '[]'::jsonb);
+
+  if exists (
+    select 1
+    from jsonb_array_elements_text(v_participants) as elem
+    where elem = v_name
+  ) then
+    return jsonb_build_object('ok', false, 'reason', 'duplicate', 'state', v_state);
+  end if;
+
+  v_next := jsonb_set(
+    v_state,
+    '{participants}',
+    v_participants || jsonb_build_array(v_name),
+    true
+  );
+
+  update public.wheel_state
+  set state = v_next, updated_at = now()
+  where id = p_room_id;
+
+  return jsonb_build_object('ok', true, 'name', v_name, 'state', v_next);
+end;
+$$;
+
+grant execute on function public.admin_add_participant(text, text) to authenticated;
+
+create or replace function public.admin_remove_participant(
+  p_room_id text,
+  p_name text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_participants jsonb;
+  v_new_participants jsonb;
+  v_assignments jsonb;
+  v_eliminated jsonb;
+  v_new_eliminated jsonb;
+  v_winner jsonb;
+  v_next jsonb;
+begin
+  if not public.is_current_user_admin() then
+    return jsonb_build_object('ok', false, 'reason', 'unauthorized');
+  end if;
+
+  v_state := public._ensure_and_lock_wheel_room(p_room_id);
+  v_participants := coalesce(v_state->'participants', '[]'::jsonb);
+
+  if jsonb_array_length(v_participants) <= 2 then
+    return jsonb_build_object('ok', false, 'reason', 'min_participants', 'state', v_state);
+  end if;
+
+  if not exists (
+    select 1
+    from jsonb_array_elements_text(v_participants) as elem
+    where elem = p_name
+  ) then
+    return jsonb_build_object('ok', false, 'reason', 'not_found', 'state', v_state);
+  end if;
+
+  select coalesce(jsonb_agg(elem), '[]'::jsonb)
+  into v_new_participants
+  from jsonb_array_elements_text(v_participants) as elem
+  where elem <> p_name;
+
+  v_assignments := coalesce(v_state->'assignments', '{}'::jsonb) - p_name;
+
+  v_eliminated := coalesce(v_state->'prizeEliminated', '[]'::jsonb);
+  select coalesce(jsonb_agg(elem), '[]'::jsonb)
+  into v_new_eliminated
+  from jsonb_array_elements(v_eliminated) as elem
+  where elem->>'name' <> p_name;
+
+  v_winner := v_state->'prizeWinner';
+  if v_winner is not null and jsonb_typeof(v_winner) = 'object' and v_winner->>'name' = p_name then
+    v_winner := 'null'::jsonb;
+  end if;
+
+  v_next := v_state
+    || jsonb_build_object(
+      'participants', v_new_participants,
+      'assignments', v_assignments,
+      'prizeEliminated', v_new_eliminated,
+      'prizeWinner', coalesce(v_winner, 'null'::jsonb)
+    );
+
+  update public.wheel_state
+  set state = v_next, updated_at = now()
+  where id = p_room_id;
+
+  return jsonb_build_object('ok', true, 'state', v_next);
+end;
+$$;
+
+grant execute on function public.admin_remove_participant(text, text) to authenticated;
+
+-- =====================================================================
+-- 6. Public RPCs: สุ่มสี (1 ครั้ง/คน), คัดออกรางวัลใหญ่พิเศษ และเบิ้ลรถเจ้าภาพ
+--    (ใช้ FOR UPDATE ป้องกันการเขียนทับกันข้ามมือถือ และห้ามแก้ participants)
+-- =====================================================================
+create or replace function public.commit_color_assignment(
+  p_room_id text,
+  p_person text,
+  p_preferred_color jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_participants jsonb;
+  v_assignments jsonb;
+  v_all_colors jsonb := '[
+    {"id":"red","name":"สีแดง","hex":"#DC2626","text":"#FFFFFF"},
+    {"id":"blue_primary","name":"สีน้ำเงิน","hex":"#1D4ED8","text":"#FFFFFF"},
+    {"id":"yellow","name":"สีเหลือง","hex":"#EAB308","text":"#18181B"},
+    {"id":"green","name":"สีเขียว","hex":"#16A34A","text":"#FFFFFF"},
+    {"id":"orange","name":"สีส้ม","hex":"#EA580C","text":"#FFFFFF"},
+    {"id":"purple","name":"สีม่วง","hex":"#9333EA","text":"#FFFFFF"},
+    {"id":"pink","name":"สีชมพู","hex":"#DB2777","text":"#FFFFFF"},
+    {"id":"sky","name":"สีฟ้า","hex":"#0284C7","text":"#FFFFFF"},
+    {"id":"white","name":"สีขาว","hex":"#FFFFFF","text":"#18181B"},
+    {"id":"black","name":"สีดำ","hex":"#18181B","text":"#FFFFFF"},
+    {"id":"brown","name":"สีน้ำตาล","hex":"#92400E","text":"#FFFFFF"},
+    {"id":"gray","name":"สีเทา","hex":"#64748B","text":"#FFFFFF"}
+  ]'::jsonb;
+  v_preferred_id text;
+  v_final_color jsonb;
+  v_next jsonb;
+begin
+  v_state := public._ensure_and_lock_wheel_room(p_room_id);
+  v_participants := coalesce(v_state->'participants', '[]'::jsonb);
+  v_assignments := coalesce(v_state->'assignments', '{}'::jsonb);
+
+  if not exists (
+    select 1
+    from jsonb_array_elements_text(v_participants) as elem
+    where elem = p_person
+  ) then
+    return jsonb_build_object('ok', false, 'reason', 'removed_participant', 'state', v_state);
+  end if;
+
+  if v_assignments ? p_person then
+    return jsonb_build_object(
+      'ok', false,
+      'reason', 'already_spun',
+      'assignedColor', v_assignments->p_person,
+      'state', v_state
+    );
+  end if;
+
+  v_preferred_id := coalesce(p_preferred_color->>'id', '');
+  if v_preferred_id = 'blue' then
+    v_preferred_id := 'sky';
+  end if;
+
+  -- เลือกจากสีที่ถูกใช้น้อยที่สุด (1-12 คนไม่ซ้ำสี, เกิน 12 คนวนรอบใหม่อัตโนมัติ)
+  with color_usage as (
+    select
+      c as color_obj,
+      c->>'id' as cid,
+      (
+        select count(*)
+        from jsonb_each(v_assignments) as a(k, val)
+        where (val->>'id' = c->>'id')
+           or (val->>'id' = 'blue' and c->>'id' = 'sky')
+           or (val->>'name' = c->>'name')
+      ) as used_count
+    from jsonb_array_elements(v_all_colors) as c
+  ),
+  min_usage as (
+    select min(used_count) as m from color_usage
+  ),
+  available as (
+    select color_obj, cid
+    from color_usage, min_usage
+    where used_count = m
+  )
+  select color_obj into v_final_color
+  from available
+  order by (cid = v_preferred_id) desc, random()
+  limit 1;
+
+  v_next := v_state || jsonb_build_object(
+    'assignments',
+    v_assignments || jsonb_build_object(p_person, v_final_color)
+  );
+
+  update public.wheel_state
+  set state = v_next, updated_at = now()
+  where id = p_room_id;
+
+  return jsonb_build_object('ok', true, 'assignedColor', v_final_color, 'state', v_next);
+end;
+$$;
+
+grant execute on function public.commit_color_assignment(text, text, jsonb) to anon, authenticated;
+
+create or replace function public.eliminate_prize_participant(
+  p_room_id text,
+  p_eliminated_name text,
+  p_roast jsonb,
+  p_time text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_participants jsonb;
+  v_eliminated jsonb;
+  v_winner jsonb;
+  v_survivors_before text[];
+  v_survivors_after text[];
+  v_round int;
+  v_entry jsonb;
+  v_final_winner jsonb := 'null'::jsonb;
+  v_next jsonb;
+begin
+  v_state := public._ensure_and_lock_wheel_room(p_room_id);
+  v_participants := coalesce(v_state->'participants', '[]'::jsonb);
+  v_eliminated := coalesce(v_state->'prizeEliminated', '[]'::jsonb);
+  v_winner := v_state->'prizeWinner';
+
+  if v_winner is not null and jsonb_typeof(v_winner) = 'object' then
+    return jsonb_build_object('ok', false, 'reason', 'already_finished', 'state', v_state);
+  end if;
+
+  select array_agg(p)
+  into v_survivors_before
+  from jsonb_array_elements_text(v_participants) as p
+  where not exists (
+    select 1
+    from jsonb_array_elements(v_eliminated) as e
+    where e->>'name' = p
+  );
+
+  if coalesce(array_length(v_survivors_before, 1), 0) <= 1 then
+    return jsonb_build_object('ok', false, 'reason', 'already_finished', 'state', v_state);
+  end if;
+
+  if not (p_eliminated_name = any(v_survivors_before)) then
+    return jsonb_build_object('ok', false, 'reason', 'already_eliminated', 'state', v_state);
+  end if;
+
+  select array_agg(s)
+  into v_survivors_after
+  from unnest(v_survivors_before) as s
+  where s <> p_eliminated_name;
+
+  v_round := jsonb_array_length(v_eliminated) + 1;
+  v_entry := jsonb_build_object(
+    'round', v_round,
+    'name', p_eliminated_name,
+    'time', coalesce(p_time, ''),
+    'roastBadge', coalesce(p_roast->>'badge', 'ตกรอบ'),
+    'roastTitle', coalesce(p_roast->>'title', 'ตกรอบแล้วจ้า'),
+    'roastBody', coalesce(p_roast->>'body', '')
+  );
+
+  if coalesce(array_length(v_survivors_after, 1), 0) = 1 then
+    v_final_winner := jsonb_build_object(
+      'name', v_survivors_after[1],
+      'time', coalesce(p_time, '')
+    );
+  end if;
+
+  v_next := v_state
+    || jsonb_build_object(
+      'prizeEliminated', jsonb_build_array(v_entry) || v_eliminated,
+      'prizeWinner', v_final_winner
+    );
+
+  update public.wheel_state
+  set state = v_next, updated_at = now()
+  where id = p_room_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'entry', v_entry,
+    'finalWinner', case when v_final_winner = 'null'::jsonb then null else v_final_winner end,
+    'survivorsLeft', coalesce(array_length(v_survivors_after, 1), 0),
+    'state', v_next
+  );
+end;
+$$;
+
+grant execute on function public.eliminate_prize_participant(text, text, jsonb, text) to anon, authenticated;
+
+create or replace function public.increment_host_rev(p_room_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_next_count int;
+  v_next jsonb;
+begin
+  v_state := public._ensure_and_lock_wheel_room(p_room_id);
+  v_next_count := coalesce((v_state->>'hostRevCount')::int, 0) + 1;
+  v_next := jsonb_set(v_state, '{hostRevCount}', to_jsonb(v_next_count), true);
+
+  update public.wheel_state
+  set state = v_next, updated_at = now()
+  where id = p_room_id;
+
+  return jsonb_build_object('ok', true, 'hostRevCount', v_next_count, 'state', v_next);
+end;
+$$;
+
+grant execute on function public.increment_host_rev(text) to anon, authenticated;
+
+-- =====================================================================
+-- 7. ลงทะเบียน Admin 1 คน (ทำครั้งเดียวหลังสร้าง User ใน Authentication → Users)
+--    1) ไปที่ Supabase Dashboard → Authentication → Users → Add user (Create new user)
+--    2) ใส่ Email + Password ของคุณ แล้วติ๊ก Auto Confirm User
+--    3) แนะนำให้ปิด Signups ใน Authentication → Sign In / Providers → Allow new users to sign up = OFF
+--    4) แก้อีเมลด้านล่างให้ตรงกับอีเมลที่คุณสร้าง แล้วเอาคอมเมนต์ -- ออกและกด Run:
+-- =====================================================================
+-- insert into public.app_admins (user_id, email, role)
+-- select id, email, 'admin'
+-- from auth.users
+-- where lower(email) = lower('your-admin-email@example.com')
+-- on conflict (single_admin_guard) do update
+--   set user_id = excluded.user_id,
+--       email = excluded.email;

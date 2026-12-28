@@ -95,7 +95,6 @@ function formatThaiTime() {
 }
 
 export function useSyncedWheelState() {
-  // When Supabase is configured, start clean and hydrate directly from Supabase (no stale localStorage ghost data)
   const [sharedState, setSharedState] = useState(() =>
     isSupabaseConfigured ? DEFAULT_SHARED_STATE : readLocalSharedState()
   );
@@ -145,7 +144,7 @@ export function useSyncedWheelState() {
     [broadcastLocalSync]
   );
 
-  // Read authoritative state from Supabase (creates initial row if missing)
+  // Read authoritative state from Supabase (public SELECT only; all writes go through secure RPCs)
   const fetchSupabaseState = useCallback(async () => {
     if (!supabase) return null;
     const reqVersion = mutationVersionRef.current;
@@ -162,70 +161,18 @@ export function useSyncedWheelState() {
       return null;
     }
 
-    if (!data) {
-      // Seed initial room row cleanly
-      const { data: inserted, error: insertError } = await supabase
-        .from(WHEEL_TABLE)
-        .upsert(
-          {
-            id: WHEEL_ROOM_ID,
-            state: DEFAULT_SHARED_STATE,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'id' }
-        )
-        .select('state')
-        .single();
-
-      if (insertError) {
-        console.error('[Supabase] Failed to seed wheel_state:', insertError);
-        setSyncStatus('error');
-        return null;
-      }
-
-      setSyncStatus('cloud');
-      if (reqVersion === mutationVersionRef.current && inserted?.state) {
-        return applyAndCacheState(inserted.state);
-      }
-      return normalizeSharedState(inserted?.state);
-    }
-
     setSyncStatus('cloud');
-    const normalized = normalizeSharedState(data.state);
+    const normalized = data?.state
+      ? normalizeSharedState(data.state)
+      : DEFAULT_SHARED_STATE;
+
     if (reqVersion === mutationVersionRef.current) {
       applyAndCacheState(normalized);
     }
     return normalized;
   }, [applyAndCacheState]);
 
-  // Write authoritative state to Supabase
-  const writeSupabaseState = useCallback(
-    async (nextState) => {
-      if (!supabase) return { ok: false, reason: 'not_configured' };
-      const normalized = normalizeSharedState(nextState);
-      const { error } = await supabase.from(WHEEL_TABLE).upsert(
-        {
-          id: WHEEL_ROOM_ID,
-          state: normalized,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'id' }
-      );
-
-      if (error) {
-        console.error('[Supabase] Failed to save wheel_state:', error);
-        setSyncStatus('error');
-        return { ok: false, reason: 'network_error' };
-      }
-
-      setSyncStatus('cloud');
-      applyAndCacheState(normalized);
-      return { ok: true, state: normalized };
-    },
-    [applyAndCacheState]
-  );
-
-  // Subscribe to Supabase Realtime + backup polling + focus refetch + local tab BroadcastChannel
+  // Subscribe to Supabase Realtime + backup polling + focus refetch + local BroadcastChannel
   useEffect(() => {
     let active = true;
     let realtimeChannel = null;
@@ -282,7 +229,6 @@ export function useSyncedWheelState() {
           }
         });
 
-      // Lightweight backup sync for mobile browsers that suspend WebSockets in background
       backupTimer = setInterval(() => {
         if (!active || document.visibilityState !== 'visible') return;
         fetchSupabaseState();
@@ -308,7 +254,6 @@ export function useSyncedWheelState() {
     };
   }, [fetchSupabaseState, applyAndCacheState]);
 
-  // Re-validate tab identity whenever participants list updates from Supabase
   useEffect(() => {
     if (myIdentity && !sharedState.participants.includes(myIdentity)) {
       try {
@@ -320,7 +265,6 @@ export function useSyncedWheelState() {
     }
   }, [myIdentity, sharedState.participants]);
 
-  // Restore saved tab identity once Supabase finishes loading custom participants
   useEffect(() => {
     if (!myIdentity) {
       const saved = readTabIdentity(sharedState.participants);
@@ -349,85 +293,107 @@ export function useSyncedWheelState() {
     [sharedState.participants]
   );
 
-  // Reads the freshest state (from Supabase if configured, else localStorage) before mutating
-  const readLatestBeforeMutate = useCallback(async () => {
-    if (!supabase) return readLocalSharedState();
-    const { data, error } = await supabase
-      .from(WHEEL_TABLE)
-      .select('state')
-      .eq('id', WHEEL_ROOM_ID)
-      .maybeSingle();
-
-    if (error) {
-      console.error('[Supabase] Pre-mutate read failed:', error);
-      return null;
-    }
-    return data?.state ? normalizeSharedState(data.state) : DEFAULT_SHARED_STATE;
-  }, []);
-
+  // Admin-only RPC: Add participant (enforced in Postgres via app_admins)
   const addParticipant = useCallback(
     async (rawName) => {
       const name = rawName.trim();
       if (!name) return { ok: false, reason: 'empty' };
 
       mutationVersionRef.current += 1;
-      const latest = await readLatestBeforeMutate();
-      if (!latest) return { ok: false, reason: 'network_error' };
-
-      if (latest.prizeEliminated.length > 0 || latest.prizeWinner) {
-        applyAndCacheState(latest);
-        return { ok: false, reason: 'prize_started' };
-      }
-      if (latest.participants.includes(name)) {
-        applyAndCacheState(latest);
-        return { ok: false, reason: 'duplicate' };
-      }
-
-      const nextState = {
-        ...latest,
-        participants: [...latest.participants, name],
-      };
 
       if (supabase) {
-        const res = await writeSupabaseState(nextState);
-        return res.ok ? { ok: true, name } : res;
+        const { data, error } = await supabase.rpc('admin_add_participant', {
+          p_room_id: WHEEL_ROOM_ID,
+          p_name: name,
+        });
+
+        if (error || !data) {
+          console.error('[Supabase] admin_add_participant error:', error);
+          const isPermError =
+            error?.code === '42501' ||
+            error?.message?.toLowerCase().includes('permission');
+          return {
+            ok: false,
+            reason: isPermError ? 'unauthorized' : 'network_error',
+          };
+        }
+
+        if (data.state) {
+          applyAndCacheState(data.state);
+        }
+        return data;
       }
 
-      applyAndCacheState(nextState);
+      // Offline local fallback (only when Supabase is not configured)
+      const latest = readLocalSharedState();
+      if (latest.participants.includes(name)) {
+        return { ok: false, reason: 'duplicate' };
+      }
+      applyAndCacheState({
+        ...latest,
+        participants: [...latest.participants, name],
+      });
       return { ok: true, name };
     },
-    [readLatestBeforeMutate, applyAndCacheState, writeSupabaseState]
+    [applyAndCacheState]
   );
 
+  // Admin-only RPC: Remove participant (enforced in Postgres via app_admins)
   const removeParticipant = useCallback(
     async (name) => {
       mutationVersionRef.current += 1;
-      const latest = await readLatestBeforeMutate();
-      if (!latest) return { ok: false, reason: 'network_error' };
 
-      if (latest.prizeEliminated.length > 0 || latest.prizeWinner) {
-        applyAndCacheState(latest);
-        return { ok: false, reason: 'prize_started' };
+      if (supabase) {
+        const { data, error } = await supabase.rpc('admin_remove_participant', {
+          p_room_id: WHEEL_ROOM_ID,
+          p_name: name,
+        });
+
+        if (error || !data) {
+          console.error('[Supabase] admin_remove_participant error:', error);
+          const isPermError =
+            error?.code === '42501' ||
+            error?.message?.toLowerCase().includes('permission');
+          return {
+            ok: false,
+            reason: isPermError ? 'unauthorized' : 'network_error',
+          };
+        }
+
+        if (data.state) {
+          applyAndCacheState(data.state);
+        }
+        if (data.ok && myIdentity === name) {
+          try {
+            sessionStorage.removeItem(SESSION_IDENTITY_KEY);
+          } catch {
+            // Ignore
+          }
+          setMyIdentityState(null);
+        }
+        return data;
       }
+
+      // Offline local fallback
+      const latest = readLocalSharedState();
       if (latest.participants.length <= 2) {
-        applyAndCacheState(latest);
         return { ok: false, reason: 'min_participants' };
       }
-
       const nextAssignments = { ...latest.assignments };
       delete nextAssignments[name];
-      const nextState = {
+      const nextEliminated = latest.prizeEliminated.filter(
+        (e) => e.name !== name
+      );
+      const nextWinner =
+        latest.prizeWinner?.name === name ? null : latest.prizeWinner;
+
+      applyAndCacheState({
         ...latest,
         participants: latest.participants.filter((p) => p !== name),
         assignments: nextAssignments,
-      };
-
-      if (supabase) {
-        const res = await writeSupabaseState(nextState);
-        if (!res.ok) return res;
-      } else {
-        applyAndCacheState(nextState);
-      }
+        prizeEliminated: nextEliminated,
+        prizeWinner: nextWinner,
+      });
 
       if (myIdentity === name) {
         try {
@@ -439,28 +405,44 @@ export function useSyncedWheelState() {
       }
       return { ok: true };
     },
-    [readLatestBeforeMutate, applyAndCacheState, writeSupabaseState, myIdentity]
+    [applyAndCacheState, myIdentity]
   );
 
+  // Public RPC: Commit 1 color assignment per participant (atomic FOR UPDATE lock)
   const commitColorAssignment = useCallback(
     async (person, preferredColor) => {
       mutationVersionRef.current += 1;
-      const latest = await readLatestBeforeMutate();
-      if (!latest) return { ok: false, reason: 'network_error' };
 
+      if (supabase) {
+        const { data, error } = await supabase.rpc('commit_color_assignment', {
+          p_room_id: WHEEL_ROOM_ID,
+          p_person: person,
+          p_preferred_color: preferredColor,
+        });
+
+        if (error || !data) {
+          console.error('[Supabase] commit_color_assignment error:', error);
+          return { ok: false, reason: 'network_error' };
+        }
+
+        if (data.state) {
+          applyAndCacheState(data.state);
+        }
+        return data;
+      }
+
+      // Offline local fallback
+      const latest = readLocalSharedState();
       if (!latest.participants.includes(person)) {
-        applyAndCacheState(latest);
         return { ok: false, reason: 'removed_participant' };
       }
       if (latest.assignments[person]) {
-        applyAndCacheState(latest);
         return {
           ok: false,
           reason: 'already_spun',
           assignedColor: latest.assignments[person],
         };
       }
-
       const available = getAvailableColors(latest.assignments);
       const preferredId = resolveColorId(preferredColor);
       const matchedPreferred = available.find((c) => c.id === preferredId);
@@ -468,87 +450,97 @@ export function useSyncedWheelState() {
         matchedPreferred ||
         available[Math.floor(Math.random() * available.length)];
 
-      const nextState = {
+      applyAndCacheState({
         ...latest,
         assignments: {
           ...latest.assignments,
           [person]: finalColor,
         },
-      };
-
-      if (supabase) {
-        const res = await writeSupabaseState(nextState);
-        if (!res.ok) return res;
-      } else {
-        applyAndCacheState(nextState);
-      }
-
+      });
       return { ok: true, assignedColor: finalColor };
     },
-    [readLatestBeforeMutate, applyAndCacheState, writeSupabaseState]
+    [applyAndCacheState]
   );
 
+  // Public RPC: Eliminate 1 participant in Grand Prize mode (atomic FOR UPDATE lock)
   const eliminatePrizeParticipant = useCallback(
     async (eliminatedName) => {
       mutationVersionRef.current += 1;
-      const latest = await readLatestBeforeMutate();
-      if (!latest) return { ok: false, reason: 'network_error' };
 
-      if (latest.prizeWinner) {
-        applyAndCacheState(latest);
-        return { ok: false, reason: 'already_finished' };
-      }
-
-      const eliminatedNames = new Set(latest.prizeEliminated.map((e) => e.name));
-      const survivorsBefore = latest.participants.filter(
-        (p) => !eliminatedNames.has(p)
+      const current = sharedStateRef.current;
+      const eliminatedSet = new Set(current.prizeEliminated.map((e) => e.name));
+      const survivorsBefore = current.participants.filter(
+        (p) => !eliminatedSet.has(p)
       );
-      if (survivorsBefore.length <= 1) {
-        applyAndCacheState(latest);
-        return { ok: false, reason: 'already_finished' };
-      }
-      if (!survivorsBefore.includes(eliminatedName)) {
-        applyAndCacheState(latest);
-        return { ok: false, reason: 'already_eliminated' };
-      }
-
-      const round = latest.prizeEliminated.length + 1;
-      const survivorsAfter = survivorsBefore.filter(
-        (p) => p !== eliminatedName
-      );
-      const isLastElimination = survivorsAfter.length === 1;
-      const usedTitles = latest.prizeEliminated.map((e) => e.roastTitle);
+      const round = current.prizeEliminated.length + 1;
+      const isLastElimination = survivorsBefore.length === 2;
+      const usedTitles = current.prizeEliminated.map((e) => e.roastTitle);
       const roast = pickEliminationRoast({
         round,
         isLastElimination,
         usedTitles,
       });
       const time = formatThaiTime();
+
+      if (supabase) {
+        const { data, error } = await supabase.rpc(
+          'eliminate_prize_participant',
+          {
+            p_room_id: WHEEL_ROOM_ID,
+            p_eliminated_name: eliminatedName,
+            p_roast: roast,
+            p_time: time,
+          }
+        );
+
+        if (error || !data) {
+          console.error('[Supabase] eliminate_prize_participant error:', error);
+          return { ok: false, reason: 'network_error' };
+        }
+
+        if (data.state) {
+          applyAndCacheState(data.state);
+        }
+        return data;
+      }
+
+      // Offline local fallback
+      const latest = readLocalSharedState();
+      if (latest.prizeWinner) {
+        return { ok: false, reason: 'already_finished' };
+      }
+      const latestElimSet = new Set(latest.prizeEliminated.map((e) => e.name));
+      const latestSurvivors = latest.participants.filter(
+        (p) => !latestElimSet.has(p)
+      );
+      if (latestSurvivors.length <= 1) {
+        return { ok: false, reason: 'already_finished' };
+      }
+      if (!latestSurvivors.includes(eliminatedName)) {
+        return { ok: false, reason: 'already_eliminated' };
+      }
+
+      const survivorsAfter = latestSurvivors.filter(
+        (p) => p !== eliminatedName
+      );
       const entry = {
-        round,
+        round: latest.prizeEliminated.length + 1,
         name: eliminatedName,
         time,
         roastBadge: roast.badge,
         roastTitle: roast.title,
         roastBody: roast.body,
       };
-      const finalWinner = isLastElimination
-        ? { name: survivorsAfter[0], time }
-        : null;
+      const finalWinner =
+        survivorsAfter.length === 1
+          ? { name: survivorsAfter[0], time }
+          : null;
 
-      const nextState = {
+      applyAndCacheState({
         ...latest,
         prizeEliminated: [entry, ...latest.prizeEliminated],
         prizeWinner: finalWinner,
-      };
-
-      if (supabase) {
-        const res = await writeSupabaseState(nextState);
-        if (!res.ok) return res;
-      } else {
-        applyAndCacheState(nextState);
-      }
-
+      });
       return {
         ok: true,
         entry,
@@ -556,33 +548,36 @@ export function useSyncedWheelState() {
         survivorsLeft: survivorsAfter.length,
       };
     },
-    [readLatestBeforeMutate, applyAndCacheState, writeSupabaseState]
+    [applyAndCacheState]
   );
 
+  // Public RPC: Increment host motorcycle rev counter atomically
   const incrementHostRev = useCallback(async () => {
     mutationVersionRef.current += 1;
-    // Optimistic bump for snappy UX
     setSharedState((prev) => ({
       ...prev,
       hostRevCount: (prev.hostRevCount || 0) + 1,
     }));
 
-    const latest = await readLatestBeforeMutate();
-    if (!latest) return sharedStateRef.current.hostRevCount;
+    if (supabase) {
+      const { data, error } = await supabase.rpc('increment_host_rev', {
+        p_room_id: WHEEL_ROOM_ID,
+      });
+      if (!error && data?.state) {
+        applyAndCacheState(data.state);
+        return data.hostRevCount;
+      }
+      return sharedStateRef.current.hostRevCount;
+    }
 
+    const latest = readLocalSharedState();
     const nextCount = (latest.hostRevCount || 0) + 1;
-    const nextState = {
+    applyAndCacheState({
       ...latest,
       hostRevCount: nextCount,
-    };
-
-    if (supabase) {
-      await writeSupabaseState(nextState);
-    } else {
-      applyAndCacheState(nextState);
-    }
+    });
     return nextCount;
-  }, [readLatestBeforeMutate, applyAndCacheState, writeSupabaseState]);
+  }, [applyAndCacheState]);
 
   const canPersonSpinColor = useCallback((person) => {
     if (!person) return false;
@@ -600,16 +595,12 @@ export function useSyncedWheelState() {
     return survivors.length >= 2;
   }, []);
 
-  const isPrizeStarted =
-    sharedState.prizeEliminated.length > 0 || Boolean(sharedState.prizeWinner);
-
   return {
     participants: sharedState.participants,
     assignments: sharedState.assignments,
     prizeEliminated: sharedState.prizeEliminated,
     prizeWinner: sharedState.prizeWinner,
     hostRevCount: sharedState.hostRevCount,
-    isPrizeStarted,
     syncStatus,
     myIdentity,
     setMyIdentity,

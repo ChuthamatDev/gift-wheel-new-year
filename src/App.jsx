@@ -5,8 +5,10 @@ import {
   Info,
   Instagram,
   Lock,
+  LogOut,
   MapPin,
   Palette,
+  ShieldCheck,
   Trophy,
   User,
   Volume2,
@@ -26,6 +28,7 @@ import { PRIZE_UNLOCK_LABEL } from './constants/roastMessages';
 import { useSound } from './hooks/useSound';
 import { useSyncedWheelState } from './hooks/useSyncedWheelState';
 import { usePrizeUnlockTimer } from './hooks/usePrizeUnlockTimer';
+import { useAdminAuth } from './hooks/useAdminAuth';
 import { ConfettiOverlay } from './components/ConfettiOverlay';
 import { WheelCanvas } from './components/WheelCanvas';
 import { ColorResultsPanel } from './components/ColorResultsPanel';
@@ -33,6 +36,7 @@ import { PrizeHistoryPanel } from './components/PrizeHistoryPanel';
 import { IdentityModal } from './components/IdentityModal';
 import { ResultModal } from './components/ResultModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import { AdminAuthModal } from './components/AdminAuthModal';
 import { HostShowcaseCard } from './components/HostShowcaseCard';
 import { HostPosterModal } from './components/HostPosterModal';
 import hostPhoto from '../image/p-tor.jpg';
@@ -69,7 +73,6 @@ export function App() {
     prizeEliminated,
     prizeWinner,
     hostRevCount,
-    isPrizeStarted,
     syncStatus,
     myIdentity,
     setMyIdentity,
@@ -81,6 +84,15 @@ export function App() {
     canPersonSpinColor,
     canSpinPrize,
   } = useSyncedWheelState();
+
+  const {
+    isAdmin,
+    adminEmail,
+    isAdminModalOpen,
+    closeAdminModal,
+    signInAsAdmin,
+    signOutAdmin,
+  } = useAdminAuth();
 
   const { isUnlocked, isTimeReached, isTestUnlocked, remaining } =
     usePrizeUnlockTimer();
@@ -309,9 +321,25 @@ export function App() {
     showToast(`เลือกตัวตนเป็น "${name}" ในแท็บนี้แล้ว`, 'info');
   };
 
+  const handleAdminSignIn = useCallback(
+    async (email, password) => {
+      const res = await signInAsAdmin(email, password);
+      if (res.ok) {
+        showToast('เข้าสู่ระบบสิทธิ์ Admin เรียบร้อยแล้ว', 'success');
+      }
+      return res;
+    },
+    [signInAsAdmin, showToast]
+  );
+
+  const handleAdminSignOut = useCallback(async () => {
+    await signOutAdmin();
+    showToast('ออกจากระบบ Admin แล้ว', 'info');
+  }, [signOutAdmin, showToast]);
+
   const handleRequestAddParticipant = (name, onAfterAdd) => {
-    if (isPrizeStarted) {
-      showToast('ไม่สามารถเพิ่มรายชื่อได้หลังเริ่มคัดออกรางวัลใหญ่พิเศษแล้ว', 'error');
+    if (!isAdmin) {
+      showToast('เฉพาะ Admin เท่านั้นที่สามารถเพิ่มรายชื่อได้', 'error');
       return;
     }
     setConfirmState({
@@ -327,8 +355,8 @@ export function App() {
           showToast(`เพิ่ม "${res.name}" เข้ารายชื่อแล้ว`, 'success');
         } else if (res.reason === 'duplicate') {
           showToast(`มีชื่อ "${name}" อยู่ในรายชื่อแล้ว`, 'error');
-        } else if (res.reason === 'prize_started') {
-          showToast('ล็อกรายชื่อแล้วเนื่องจากเริ่มคัดออกรางวัลใหญ่พิเศษ', 'error');
+        } else if (res.reason === 'unauthorized') {
+          showToast('ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบผ่าน ?admin=1)', 'error');
         } else if (res.reason === 'network_error') {
           showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่', 'error');
         }
@@ -337,8 +365,8 @@ export function App() {
   };
 
   const handleRequestDeleteParticipant = (name) => {
-    if (isPrizeStarted) {
-      showToast('ไม่สามารถลบรายชื่อได้หลังเริ่มคัดออกรางวัลใหญ่พิเศษแล้ว', 'error');
+    if (!isAdmin) {
+      showToast('เฉพาะ Admin เท่านั้นที่สามารถลบรายชื่อได้', 'error');
       return;
     }
     if (participants.length <= 2) {
@@ -349,7 +377,7 @@ export function App() {
     setConfirmState({
       title: 'ยืนยันการลบรายชื่อ',
       message: hasAssigned
-        ? `คุณต้องการลบ "${name}" ออกจากรายชื่อใช่หรือไม่? (สีที่ ${name} สุ่มไว้จะถูกล้างและคืนกลับเข้าวงล้อ)`
+        ? `คุณต้องการลบ "${name}" ออกจากรายชื่อใช่หรือไม่? (สีและผลคัดออกของ ${name} จะถูกล้างออกด้วย)`
         : `คุณต้องการลบ "${name}" ออกจากรายชื่อใช่หรือไม่?`,
       confirmLabel: 'ลบรายชื่อ',
       variant: 'danger',
@@ -358,8 +386,8 @@ export function App() {
         const res = await removeParticipant(name);
         if (res.ok) {
           showToast(`ลบ "${name}" ออกจากรายชื่อแล้ว`, 'info');
-        } else if (res.reason === 'prize_started') {
-          showToast('ล็อกรายชื่อแล้วเนื่องจากเริ่มคัดออกรางวัลใหญ่พิเศษ', 'error');
+        } else if (res.reason === 'unauthorized') {
+          showToast('ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบผ่าน ?admin=1)', 'error');
         } else if (res.reason === 'min_participants') {
           showToast('ต้องมีรายชื่อผู้ร่วมสนุกอย่างน้อย 2 คน', 'error');
         } else if (res.reason === 'network_error') {
@@ -609,7 +637,7 @@ export function App() {
                   assignments={assignments}
                   myIdentity={myIdentity}
                   isSpinning={isSpinning}
-                  isListLocked={isPrizeStarted}
+                  isAdmin={isAdmin}
                   onRequestAdd={handleRequestAddParticipant}
                   onRequestDelete={handleRequestDeleteParticipant}
                   onToast={showToast}
@@ -690,6 +718,24 @@ export function App() {
                     ? 'กำลังเชื่อมต่อ...'
                     : 'โหมดเครื่องนี้'}
             </span>
+
+            {isAdmin && (
+              <div className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-0.5 rounded-full bg-zinc-900 text-amber-300 text-[11px] font-semibold">
+                <ShieldCheck className="w-3 h-3 shrink-0" />
+                <span className="max-w-[140px] truncate" title={adminEmail || 'Admin'}>
+                  Admin
+                </span>
+                <button
+                  type="button"
+                  onClick={handleAdminSignOut}
+                  title="ออกจากระบบ Admin"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white text-[10px] font-medium transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-2.5 h-2.5" />
+                  <span>ออก</span>
+                </button>
+              </div>
+            )}
           </div>
 
           <a
@@ -716,7 +762,7 @@ export function App() {
 
       {/* Identity Selection Modal */}
       <IdentityModal
-        isOpen={!myIdentity || isIdentityModalOpen}
+        isOpen={(!myIdentity || isIdentityModalOpen) && !isAdminModalOpen}
         participants={participants}
         assignments={assignments}
         currentIdentity={myIdentity}
@@ -736,6 +782,13 @@ export function App() {
         confirmState={confirmState}
         onConfirm={() => confirmState?.onConfirm?.()}
         onCancel={() => setConfirmState(null)}
+      />
+
+      {/* Hidden Admin Login Modal (opened ONLY via ?admin=1) */}
+      <AdminAuthModal
+        isOpen={isAdminModalOpen}
+        onClose={closeAdminModal}
+        onSignIn={handleAdminSignIn}
       />
 
       {/* Pre-cued Host Poster Modal + Instant YouTube Player (01:08) */}

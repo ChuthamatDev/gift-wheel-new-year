@@ -24,7 +24,8 @@
 | **Supabase** | `@supabase/supabase-js` `v2.121.0` | Backend-as-a-Service (BaaS) สำหรับเก็บข้อมูลกลางของทุกคน |
 | **PostgreSQL (JSONB)** | Supabase Postgres | ตาราง `public.wheel_state` เก็บรายชื่อ ผลสุ่มสี ผลคัดออก ผู้ชนะ และยอดเบิ้ลรถ |
 | **Supabase Realtime** | WebSocket (`postgres_changes`) | ซิงค์ข้อมูลอัปเดตข้ามทุกมือถือและทุกเบราว์เซอร์แบบเรียลไทม์ |
-| **Row Level Security (RLS)** | PostgreSQL Policies | กำหนดสิทธิ์การอ่าน/เพิ่ม/อัปเดตข้อมูลตาราง `wheel_state` |
+| **Row Level Security (RLS) & RPC** | PostgreSQL `SECURITY DEFINER` + `FOR UPDATE` | ล็อกสิทธิ์แก้ตารางตรงๆ และบังคับสิทธิ์ Admin (1 Role 1 คน) ผ่าน `public.app_admins` + RPC |
+| **Supabase Auth** | Email + Password (1 Admin Account) | ยืนยันตัวตน Admin ผ่าน URL ลับ `?admin=1` สำหรับเพิ่ม/ลบรายชื่อเท่านั้น |
 | **Web Storage & BroadcastChannel** | `sessionStorage`, `localStorage`, `BroadcastChannel` | เก็บตัวตนประจำแท็บ (`sessionStorage`), cache ข้อมูล และ fallback ออฟไลน์/ข้ามแท็บ |
 
 ### Audio, Media & Social Preview
@@ -44,9 +45,9 @@
 
 ## ✨ ฟีเจอร์หลัก
 
-1. **โหมดสุ่มสี (12 สีหลัก):**
+1. **โหมดสุ่มสี (12 สีหลัก) & สิทธิ์ Admin (1 Role, 1 คน):**
    - เลือกตัวตนก่อนหมุน (`sessionStorage`) และหมุนรับสีได้ **ท่านละ 1 ครั้ง ล็อกผลถาวร**
-   - เพิ่ม/ลบรายชื่อผู้ร่วมสนุกได้พร้อม Pop-up ยืนยันทุกครั้ง (ล็อกอัตโนมัติเมื่อเริ่มคัดออกรางวัลใหญ่พิเศษ)
+   - **เฉพาะ Admin คนเดียว** ที่ล็อกอินผ่าน URL ลับ `?admin=1` (Supabase Auth + ล็อกสิทธิ์ระดับฐานข้อมูลผ่าน `app_admins` และ RPC) จึงจะเห็นและใช้งานการเพิ่ม/ลบรายชื่อได้ (พร้อม Pop-up ยืนยันทุกครั้ง และแก้ไขได้ตลอดเวลา)
    - รองรับผู้เล่นไม่จำกัดจำนวน (1–12 คนได้สีไม่ซ้ำ เกิน 12 คนวนรอบสีใหม่อัตโนมัติ)
 2. **โหมดรางวัลใหญ่พิเศษ (Last Person Standing):**
    - ล็อกเวลาเปิดหมุนไว้ที่ **31/12/2026 เวลา 22:00 น. (UTC+7)** พร้อมตัวนับถอยหลังเรียลไทม์ (รองรับ `?unlockPrize=1` สำหรับผู้จัดทดสอบ)
@@ -72,7 +73,8 @@
 │   │   ├── hostQuotes.js          # คำคมทรงเอ, ฉายา และข้อมูลเพลง YouTube
 │   │   └── roastMessages.js       # ข้อความกวนๆ สำหรับโหมดคัดออกรางวัลใหญ่พิเศษ
 │   ├── hooks/
-│   │   ├── useSyncedWheelState.js # ซิงค์สถานะผ่าน Supabase Realtime + localStorage fallback
+│   │   ├── useAdminAuth.js        # ระบบล็อกอิน Admin 1 คนผ่าน Supabase Auth (?admin=1)
+│   │   ├── useSyncedWheelState.js # ซิงค์สถานะผ่าน Supabase Realtime + Secure RPCs
 │   │   ├── usePrizeUnlockTimer.js # นับถอยหลังและล็อกเวลาเปิดหมุน 31/12/2026 22:00 น.
 │   │   └── useSound.js            # ระบบเสียงสังเคราะห์ Web Audio API
 │   ├── lib/
@@ -80,6 +82,7 @@
 │   ├── utils/
 │   │   └── youtubeApi.js          # โหลด YouTube IFrame Player API แบบ Singleton
 │   ├── components/
+│   │   ├── AdminAuthModal.jsx     # หน้าต่างล็อกอิน Admin (เปิดเฉพาะเมื่อเข้า ?admin=1)
 │   │   ├── WheelCanvas.jsx        # วงล้อ HTML5 Canvas 2D
 │   │   ├── ColorResultsPanel.jsx  # ตารางผลสุ่มสี & ฟอร์มเพิ่ม/ลบรายชื่อ
 │   │   ├── PrizeHistoryPanel.jsx  # กระดานคัดออกรางวัลใหญ่พิเศษ
@@ -107,14 +110,26 @@
 npm install
 ```
 
-### 2. ตั้งค่าฐานข้อมูล Supabase
+### 2. ตั้งค่าฐานข้อมูลและสิทธิ์ Admin บน Supabase
 1. สร้างโปรเจกต์ใหม่บน [Supabase](https://supabase.com/dashboard)
 2. เปิด **SQL Editor** แล้วรันสคริปต์ทั้งหมดในไฟล์ [`supabase/schema.sql`](./supabase/schema.sql)
-3. สร้างไฟล์ `.env.local` (คัดลอกจาก `.env.example`) และใส่ค่าจาก **Project Settings → API**:
+3. สร้างบัญชี Admin 1 คนใน **Authentication → Users → Add user** (ใส่ Email + Password และติ๊ก Auto Confirm User) และแนะนำให้ปิด **Allow new users to sign up** ใน Authentication Settings
+4. กลับไปที่ **SQL Editor** แล้วรันคำสั่งลงทะเบียน Admin 1 คน (แทนที่ด้วยอีเมลของคุณ):
+```sql
+insert into public.app_admins (user_id, email, role)
+select id, email, 'admin'
+from auth.users
+where lower(email) = lower('your-admin-email@example.com')
+on conflict (single_admin_guard) do update
+  set user_id = excluded.user_id,
+      email = excluded.email;
+```
+5. สร้างไฟล์ `.env.local` (คัดลอกจาก `.env.example`) และใส่ค่าจาก **Project Settings → API**:
 ```env
 VITE_SUPABASE_URL=https://your-project-id.supabase.co
 VITE_SUPABASE_ANON_KEY=your-supabase-anon-or-publishable-key
 ```
+6. เข้าหน้าเว็บด้วย URL ลับ **`/?admin=1`** เพื่อเข้าสู่ระบบ Admin สำหรับเพิ่ม/ลบรายชื่อ
 
 ### 3. รันโหมดพัฒนาและ Build Production
 ```bash
