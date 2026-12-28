@@ -1,7 +1,8 @@
 -- =====================================================================
 -- 0. เปิด pgcrypto สำหรับเข้ารหัสรหัสผ่าน Admin (bcrypt) และสร้าง Session Token
 -- =====================================================================
-create extension if not exists pgcrypto;
+create extension if not exists pgcrypto with schema extensions;
+set search_path = public, extensions;
 
 -- =====================================================================
 -- 1. ตารางหลักเก็บข้อมูลวงล้อกลางของทุกคน
@@ -50,7 +51,7 @@ on conflict (single_admin_guard) do update
 
 create table if not exists public.app_admin_sessions (
   token text primary key,
-  username text not null references public.app_admin_credentials(username) on delete cascade,
+  username text not null references public.app_admin_credentials(username) on update cascade on delete cascade,
   expires_at timestamptz not null,
   created_at timestamptz not null default now()
 );
@@ -754,3 +755,6 @@ end;
 $$;
 
 grant execute on function public.get_party_summary(text) to anon, authenticated;
+
+-- บังคับให้ Supabase PostgREST รีโหลด Schema Cache ทันทีเพื่อให้เรียก admin_login ได้เลย
+notify pgrst, 'reload schema';
