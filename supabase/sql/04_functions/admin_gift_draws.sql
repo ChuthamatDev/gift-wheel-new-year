@@ -99,7 +99,12 @@ begin
     limit 1;
   end if;
 
-  v_giver_color := v_assignments->v_chosen_giver;
+  v_giver_color := case
+    when coalesce(v_assignments->v_chosen_giver->>'id', '') <> '' then
+      (v_assignments->v_chosen_giver) - 'career'
+    else
+      null
+  end;
   v_draw := jsonb_build_object(
     'from', v_chosen_giver,
     'color', coalesce(v_giver_color, 'null'::jsonb),

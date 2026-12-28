@@ -11,7 +11,10 @@ function readLocalSummary() {
         : DEFAULT_PARTICIPANTS.length;
       const assigned =
         parsed.assignments && typeof parsed.assignments === 'object'
-          ? Object.keys(parsed.assignments).length
+          ? Object.values(parsed.assignments).filter(
+              (v) =>
+                v && typeof v === 'object' && typeof v.id === 'string' && v.id
+            ).length
           : 0;
       return {
         ok: true,
@@ -81,7 +84,13 @@ export async function fetchPartySummary() {
           : DEFAULT_PARTICIPANTS.length;
         const assigned =
           data.state.assignments && typeof data.state.assignments === 'object'
-            ? Object.keys(data.state.assignments).length
+            ? Object.values(data.state.assignments).filter(
+                (v) =>
+                  v &&
+                  typeof v === 'object' &&
+                  typeof v.id === 'string' &&
+                  v.id
+              ).length
             : 0;
         return {
           ok: true,

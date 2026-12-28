@@ -1114,6 +1114,7 @@ export function App() {
                 <ColorResultsPanel
                   participants={participants}
                   assignments={assignments}
+                  careerAssignments={careerAssignments}
                   myIdentity={myIdentity}
                   isSpinning={isSpinning}
                   isAdmin={isAdmin}
@@ -1121,6 +1122,7 @@ export function App() {
                   onRequestAdd={handleRequestAddParticipant}
                   onRequestDelete={handleRequestDeleteParticipant}
                   onPreviewTheme={setPreviewTheme}
+                  onPreviewCareer={setPreviewCareer}
                   onToast={showToast}
                 />
                 <HostShowcaseCard

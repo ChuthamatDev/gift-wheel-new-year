@@ -1,4 +1,5 @@
 import {
+  Briefcase,
   ChevronRight,
   Info,
   Lock,
@@ -12,6 +13,7 @@ import { normalizeParticipantName } from '../../constants/gameData';
 export function ColorResultsPanel({
   participants,
   assignments,
+  careerAssignments,
   myIdentity,
   isSpinning,
   isAdmin,
@@ -19,6 +21,7 @@ export function ColorResultsPanel({
   onRequestAdd,
   onRequestDelete,
   onPreviewTheme,
+  onPreviewCareer,
   onToast,
 }) {
   const [newName, setNewName] = useState('');
@@ -117,6 +120,7 @@ export function ColorResultsPanel({
       <div className="grid grid-cols-2 lg:grid-cols-1 gap-2 lg:max-h-[480px] lg:overflow-y-auto lg:pr-1">
         {participants.map((name, idx) => {
           const assigned = assignments[name];
+          const career = careerAssignments?.[name] || null;
           const isMe = myIdentity === name;
 
           return (
@@ -193,8 +197,8 @@ export function ColorResultsPanel({
                 )}
               </div>
 
-              {/* Bottom line on mobile / Right side on desktop: clean color dot + label */}
-              <div className="flex items-center justify-between lg:justify-end gap-1.5 pl-7 lg:pl-0 shrink-0">
+              {/* Bottom line on mobile / Right side on desktop: color pill + optional career chip */}
+              <div className="flex flex-wrap items-center justify-start lg:justify-end gap-1.5 pl-7 lg:pl-0 shrink-0 min-w-0">
                 {assigned ? (
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#FAF8F5] border border-[#E6E1D6] group-hover:border-zinc-300 text-xs font-semibold text-zinc-800">
                     <span
@@ -209,6 +213,28 @@ export function ColorResultsPanel({
                     <span className="w-2 h-2 rounded-full border border-dashed border-zinc-300" />
                     <span>รอสุ่ม</span>
                   </span>
+                )}
+
+                {career && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPreviewCareer?.({
+                        name,
+                        career,
+                        color: assigned || null,
+                        isMe,
+                      });
+                    }}
+                    title={`กดดูรูปอาชีพของ ${name} (${career.title})`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[11px] font-semibold text-amber-950 transition-colors cursor-pointer max-w-full"
+                  >
+                    <Briefcase className="w-3 h-3 text-amber-700 shrink-0" />
+                    <span className="truncate max-w-[96px] sm:max-w-[120px]">
+                      {career.wheelLabel}
+                    </span>
+                  </button>
                 )}
 
                 {/* Desktop Admin Delete icon */}
