@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Crown, Gift, Lock, ShieldCheck, Trophy } from 'lucide-react';
+import {
+  Clock,
+  Crown,
+  Gift,
+  Images,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+} from 'lucide-react';
 import {
   ALL_COLORS,
   EVENT_INFO,
@@ -34,6 +43,7 @@ import {
 import { Footer, Header, RulesTicker } from './components/layout';
 import {
   CareerDetailModal,
+  CareerGalleryModal,
   CareerResultsPanel,
   ColorResultsPanel,
   ColorThemeModal,
@@ -71,6 +81,7 @@ export function App() {
   const [confirmState, setConfirmState] = useState(null);
   const [previewTheme, setPreviewTheme] = useState(null);
   const [previewCareer, setPreviewCareer] = useState(null);
+  const [isCareerGalleryOpen, setIsCareerGalleryOpen] = useState(false);
   const [authActionLoadingText, setAuthActionLoadingText] = useState('');
   const [toasts, setToasts] = useState([]);
   const [hostQuote, setHostQuote] = useState(HOST_SONG_A_QUOTES[0]);
@@ -832,7 +843,7 @@ export function App() {
     });
   };
 
-  const tickerText = `งบของขวัญ 150 บาท/ท่าน • สุ่มอาชีพแต่งกายเข้างาน (20 อาชีพสุดปั่น หมุนได้ท่านละ 1 ครั้ง!) • จับสลากของขวัญ (Admin แพรว หมุนให้สดๆ) • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (ทุกคนหมุนได้ คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม • ต้องการเพิ่ม/ลบ/แก้ไขรายชื่อ ติดต่อ Admin แพรว • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
+  const tickerText = `งบของขวัญ 150 บาท/ท่าน • สุ่มอาชีพแต่งกายเข้างาน (20 อาชีพสุดปั่น • กิจกรรมเสริม ไม่บังคับหมุน!) • จับสลากของขวัญ (Admin แพรว หมุนให้สดๆ) • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (ทุกคนหมุนได้ คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม • ต้องการเพิ่ม/ลบ/แก้ไขรายชื่อ ติดต่อ Admin แพรว • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
 
   // Dedicated /admin route (isolated from main app & welcome gate — zero data leak!)
   if (isAdminRoute && !isAdmin) {
@@ -947,6 +958,10 @@ export function App() {
               ) : mode === 'career' ? (
                 <>
                   <div className="inline-flex items-center flex-wrap justify-center gap-2 px-4 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6]">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                      <Sparkles className="w-3 h-3" />
+                      <span>ไม่บังคับหมุน</span>
+                    </span>
                     <span className="font-display text-base sm:text-lg font-bold text-zinc-900">
                       {myIdentity
                         ? `ชื่อของคุณ: ${myIdentity}`
@@ -963,7 +978,7 @@ export function App() {
                             isMe: true,
                           })
                         }
-                        title="กดเพื่อดูไอเดียชุดและพร็อพแต่งกาย"
+                        title="กดเพื่อดูรูปและไอเดียชุดแต่งกาย"
                         className="px-2.5 py-0.5 rounded-md text-xs font-bold border border-black/15 cursor-pointer hover:opacity-90 transition-opacity"
                         style={{
                           backgroundColor: myAssignedCareer.hex,
@@ -974,10 +989,20 @@ export function App() {
                       </button>
                     )}
                   </div>
-                  <p className="text-xs text-zinc-500 mt-1">
-                    เหลืออาชีพในวงล้อ {segments.length} จาก {ALL_CAREERS.length}{' '}
-                    อาชีพ (1–20 คนไม่ซ้ำ!)
-                  </p>
+                  <div className="flex items-center justify-center flex-wrap gap-2 mt-1.5">
+                    <p className="text-xs text-zinc-500">
+                      เหลืออาชีพในวงล้อ {segments.length} จาก{' '}
+                      {ALL_CAREERS.length} อาชีพ (1–20 คนไม่ซ้ำ)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setIsCareerGalleryOpen(true)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-zinc-900 hover:text-white border border-[#E6E1D6] hover:border-zinc-900 text-[11px] font-semibold text-zinc-700 transition-colors cursor-pointer"
+                    >
+                      <Images className="w-3 h-3" />
+                      <span>ดูรูปทั้ง 20 อาชีพ</span>
+                    </button>
+                  </div>
                 </>
               ) : mode === 'gift' ? (
                 giftDrawnCount >= participants.length &&
@@ -1113,6 +1138,7 @@ export function App() {
                   isSpinning={isSpinning}
                   isAdmin={isAdmin}
                   onPreviewCareer={setPreviewCareer}
+                  onOpenGallery={() => setIsCareerGalleryOpen(true)}
                   onRequestResetCareers={handleRequestResetCareers}
                 />
                 <HostShowcaseCard
@@ -1212,6 +1238,16 @@ export function App() {
       <CareerDetailModal
         personCareer={previewCareer}
         onClose={() => setPreviewCareer(null)}
+      />
+
+      <CareerGalleryModal
+        isOpen={isCareerGalleryOpen}
+        isSubModalOpen={Boolean(previewCareer)}
+        careerAssignments={careerAssignments}
+        assignments={assignments}
+        myIdentity={myIdentity}
+        onSelectCareer={(item) => setPreviewCareer(item)}
+        onClose={() => setIsCareerGalleryOpen(false)}
       />
 
       <OnboardingTour isOpen={isTourOpen} onComplete={handleCompleteTour} />

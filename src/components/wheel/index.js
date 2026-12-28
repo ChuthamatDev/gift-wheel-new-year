@@ -3,6 +3,7 @@ export { ColorResultsPanel } from './ColorResultsPanel';
 export { ColorThemeModal } from './ColorThemeModal';
 export { CareerResultsPanel } from './CareerResultsPanel';
 export { CareerDetailModal } from './CareerDetailModal';
+export { CareerGalleryModal } from './CareerGalleryModal';
 export { GiftExchangePanel } from './GiftExchangePanel';
 export { PrizeHistoryPanel } from './PrizeHistoryPanel';
 export { ResultModal } from './ResultModal';

@@ -128,7 +128,7 @@ declare
     {"id":"arab_tycoon","wheelLabel":"อาหรับสายเปย์","title":"ท่านชีคอาหรับสายเปย์"},
     {"id":"village_exorcist","wheelLabel":"หมอผีสายมู","title":"อาจารย์คง หมอผีบ้านแปดอุ้ม"},
     {"id":"somtam_queen","wheelLabel":"แม่ค้าส้มตำ","title":"แม่ค้าส้มตำปูปลาร้าปากแจ๋ว"},
-    {"id":"win_moto","wheelLabel":"พี่วินซิ่ง","title":"พี่วินมอเตอร์ไซค์ปากซอย"},
+    {"id":"rich_young_boss","wheelLabel":"เสี่ยสายเปย์","title":"เสี่ยสายเปย์ขับรถหรู"},
     {"id":"night_guard","wheelLabel":"รปภ. กะดึก","title":"ยามกะดึกผู้พิทักษ์หมู่บ้าน"},
     {"id":"spirit_medium","wheelLabel":"ร่างทรง 4.0","title":"ร่างทรงกุมารทอง 4.0"},
     {"id":"amulet_guru","wheelLabel":"เซียนพระ","title":"เซียนพระตลาดนัดส่องยันเช้า"},
@@ -138,9 +138,9 @@ declare
     {"id":"mekong_pirate","wheelLabel":"โจรสลัด","title":"กัปตันโจรสลัดลุ่มน้ำโขง"},
     {"id":"truant_student","wheelLabel":"เด็กนักเรียน","title":"นักเรียนมัธยมสายโดดเรียน"},
     {"id":"shady_doctor","wheelLabel":"หมอเถื่อน","title":"คุณหมอคลินิกเถื่อนข้างวัด"},
-    {"id":"lotto_auntie","wheelLabel":"เจ๊หวย","title":"เจ๊สายมูขายลอตเตอรี่แผงแตก"},
-    {"id":"namyuen_ninja","wheelLabel":"นินจา","title":"นินจาฝึกหัดแห่งน้ำยืน"},
-    {"id":"undercover_ceo","wheelLabel":"ท่านประธาน","title":"ท่านประธานปลอมตัวมาดูงาน"}
+    {"id":"m_or_new","wheelLabel":"เอ็มออนิว","title":"เอ็มออนิว ตัวตึงกระบะซิ่ง"},
+    {"id":"liverpool_fan","wheelLabel":"เด็กหงส์","title":"แฟนหงส์แดง ลิเวอร์พูล (YNWA)"},
+    {"id":"manutd_fan","wheelLabel":"เด็กผี","title":"แฟนผีแดง แมนเชสเตอร์ ยูไนเต็ด"}
   ]'::jsonb;
   v_preferred_id text;
   v_final_career jsonb;

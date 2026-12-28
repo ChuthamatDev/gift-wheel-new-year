@@ -1,6 +1,7 @@
 import {
   Briefcase,
   ChevronRight,
+  Images,
   Info,
   RotateCcw,
   ShieldCheck,
@@ -14,6 +15,7 @@ export function CareerResultsPanel({
   isSpinning,
   isAdmin,
   onPreviewCareer,
+  onOpenGallery,
   onRequestResetCareers,
 }) {
   const assignedCount = Object.keys(careerAssignments || {}).length;
@@ -37,8 +39,24 @@ export function CareerResultsPanel({
           )}
         </div>
         <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold shrink-0">
-          {assignedCount} / {participants.length} คน
+          สุ่มแล้ว {assignedCount} คน
         </span>
+      </div>
+
+      {/* Optional Activity Banner + 20-Career Gallery Trigger */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6]">
+        <span className="text-xs text-zinc-600">
+          <strong className="text-zinc-900">กิจกรรมเสริม ไม่บังคับหมุน</strong>{' '}
+          • ใครอยากร่วมสนุกค่อยกดหมุน
+        </span>
+        <button
+          type="button"
+          onClick={onOpenGallery}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-zinc-900 hover:text-white border border-[#E6E1D6] hover:border-zinc-900 text-xs font-semibold text-zinc-800 transition-colors cursor-pointer shrink-0"
+        >
+          <Images className="w-3.5 h-3.5" />
+          <span>ดูตัวอย่าง 20 อาชีพ</span>
+        </button>
       </div>
 
       {/* Mobile: clean 2-col stacked cards; Desktop: single-column rows */}
@@ -121,7 +139,7 @@ export function CareerResultsPanel({
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-xs text-zinc-400">
                     <span className="w-2 h-2 rounded-full border border-dashed border-zinc-300" />
-                    <span>รอสุ่มอาชีพ</span>
+                    <span>ยังไม่สุ่ม (ไม่บังคับ)</span>
                   </span>
                 )}
               </div>
@@ -149,7 +167,7 @@ export function CareerResultsPanel({
         <div className="px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] text-xs text-zinc-600 flex items-center gap-1.5">
           <Info className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <span>
-            แตะที่รายชื่อเพื่อดูไอเดียพร็อพแต่งกาย • สุ่มได้ท่านละ 1 ครั้ง ล็อกผลถาวร
+            แตะที่รายชื่อเพื่อดูรูปและพร็อพแต่งกาย • ไม่บังคับหมุน (ถ้าหมุนแล้วล็อกผล 1 ครั้ง)
           </span>
         </div>
       )}

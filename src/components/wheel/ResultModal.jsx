@@ -1,4 +1,5 @@
 import { Briefcase, Crown, Flame, Gift, Shirt, Trophy } from 'lucide-react';
+import { CareerPhoto } from './CareerDetailModal';
 
 export function ResultModal({ result, onClose, onRevealWinner }) {
   if (!result) return null;
@@ -152,54 +153,63 @@ export function ResultModal({ result, onClose, onRevealWinner }) {
 
   if (result.type === 'career') {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/55">
-        <div className="modal-pop bg-white w-full max-w-[350px] sm:max-w-md max-h-[88dvh] overflow-y-auto rounded-2xl border-2 border-zinc-900 p-5 sm:p-6 text-center">
-          <div className="w-12 h-12 sm:w-14 sm:h-14 mx-auto mb-2.5 rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700">
-            <Briefcase className="w-6 h-6 sm:w-7 sm:h-7" />
-          </div>
-
-          <p className="text-xs sm:text-sm text-zinc-500 font-medium mb-1">
-            ผลสุ่มอาชีพแต่งกายเข้างานปีใหม่
-          </p>
-
-          <h3 className="font-display text-2xl sm:text-3xl font-bold text-zinc-900 mb-3">
-            {result.person}
-          </h3>
-
-          <div
-            className="my-2.5 px-4 py-3.5 rounded-xl border-2 border-black/15"
-            style={{
-              backgroundColor: result.career.hex,
-              color: result.career.text,
-            }}
-          >
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-black/15 text-[11px] font-bold mb-1">
-              {result.career.badge}
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/60">
+        <div className="modal-pop bg-white w-full max-w-[350px] sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border-2 border-zinc-900 text-center">
+          {/* Reference Costume Photo */}
+          <div className="relative border-b border-zinc-200">
+            <CareerPhoto career={result.career} className="h-48 sm:h-56" />
+            <span
+              className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold border border-black/20"
+              style={{
+                backgroundColor: result.career.hex,
+                color: result.career.text,
+              }}
+            >
+              <Briefcase className="w-3 h-3" />
+              <span>{result.career.badge}</span>
             </span>
-            <p className="font-display text-xl sm:text-2xl font-bold leading-snug">
-              {result.career.title}
-            </p>
           </div>
 
-          <div className="my-2.5 p-3 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] text-left flex items-start gap-2">
-            <Shirt className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-            <div className="text-xs sm:text-sm text-zinc-700 leading-relaxed">
-              <p className="text-[11px] font-bold text-amber-800">
-                ไอเดียชุด &amp; พร็อพแต่งกาย
+          <div className="p-4 sm:p-5 flex flex-col gap-2.5">
+            <div>
+              <p className="text-xs text-zinc-500 font-medium">
+                ผลสุ่มอาชีพแต่งกายเข้างานปีใหม่
               </p>
-              <p>{result.career.props}</p>
+              <h3 className="font-display text-xl sm:text-2xl font-bold text-zinc-900 mt-0.5">
+                {result.person}
+              </h3>
             </div>
-          </div>
 
-          <p className="text-xs sm:text-sm text-zinc-700 font-medium bg-amber-50/80 border border-amber-200 rounded-xl px-3.5 py-2.5 leading-relaxed">
-            {result.career.roast}
-          </p>
+            <div
+              className="px-4 py-2.5 rounded-xl border border-black/15"
+              style={{
+                backgroundColor: result.career.hex,
+                color: result.career.text,
+              }}
+            >
+              <p className="font-display text-lg sm:text-2xl font-bold leading-snug">
+                {result.career.title}
+              </p>
+            </div>
 
-          <div className="mt-4">
+            <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] text-left flex items-start gap-2">
+              <Shirt className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-sm text-zinc-700 leading-relaxed">
+                <p className="text-[11px] font-bold text-amber-800">
+                  ไอเดียชุด &amp; พร็อพแต่งกาย
+                </p>
+                <p>{result.career.props}</p>
+              </div>
+            </div>
+
+            <p className="text-xs sm:text-sm text-zinc-700 font-medium bg-amber-50/80 border border-amber-200 rounded-xl px-3.5 py-2.5 leading-relaxed">
+              {result.career.roast}
+            </p>
+
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-2.5 sm:py-3 px-5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-display font-bold text-sm sm:text-base transition-colors cursor-pointer"
+              className="mt-1 w-full py-2.5 sm:py-3 px-5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-display font-bold text-sm sm:text-base transition-colors cursor-pointer"
             >
               รับทราบ เตรียมหาชุดเลย!
             </button>
