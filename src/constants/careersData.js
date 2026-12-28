@@ -255,3 +255,4 @@ export function getAvailableCareers(careerAssignments) {
   const minUsage = Math.min(...Object.values(usage));
   return ALL_CAREERS.filter((c) => usage[c.id] === minUsage);
 }
+
