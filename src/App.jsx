@@ -189,6 +189,7 @@ export function App() {
         label: c.wheelLabel,
         hex: c.hex,
         text: c.text,
+        weight: c.weight ?? 1,
         data: c,
       }));
     }

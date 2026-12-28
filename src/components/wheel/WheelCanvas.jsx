@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   computeSafeTargetRotation,
   getIndexAtPointer,
+  pickWeightedIndex,
 } from '../../utils/wheelMath';
 
 export function WheelCanvas({
@@ -227,8 +228,8 @@ export function WheelCanvas({
     const frozenSegments = [...segments];
     activeSegmentsRef.current = frozenSegments;
 
-    // Pick target slice upfront and land strictly inside its middle 50% (never on a border pin)
-    const targetIndex = Math.floor(Math.random() * frozenSegments.length);
+    // Pick target slice upfront (respecting optional segment weight) and land strictly inside middle 50%
+    const targetIndex = pickWeightedIndex(frozenSegments);
     const extraSpins = 6 + Math.floor(Math.random() * 4);
     const startRot = rotationRef.current;
     const targetRot = computeSafeTargetRotation({
