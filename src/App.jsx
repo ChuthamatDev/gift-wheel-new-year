@@ -5,6 +5,7 @@ import {
   EVENT_INFO,
   getAvailableColors,
   PRIZE_SLICE_COLORS,
+  SESSION_GATE_PASSED_KEY,
 } from './constants/gameData';
 import {
   HOST_SONG_A_QUOTES,
@@ -33,14 +34,29 @@ import {
   WheelCanvas,
 } from './components/wheel';
 import { AdminAuthModal, IdentityModal } from './components/auth';
-import { HostPosterModal, HostShowcaseCard } from './components/host';
+import {
+  HostPosterModal,
+  HostShowcaseCard,
+  HostWelcomeGate,
+} from './components/host';
 
 function pad2(num) {
   return String(num).padStart(2, '0');
 }
 
+function readInitialGatePassed() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('admin') === '1') return true;
+    return sessionStorage.getItem(SESSION_GATE_PASSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const [mode, setMode] = useState('color'); // 'color' | 'prize'
+  const [isGatePassed, setIsGatePassed] = useState(readInitialGatePassed);
   const [isSpinning, setIsSpinning] = useState(false);
   const [isIdentityModalOpen, setIsIdentityModalOpen] = useState(false);
   const [modalResult, setModalResult] = useState(null);
@@ -67,6 +83,18 @@ export function App() {
   } = useSound();
 
   const {
+    isAdmin,
+    adminEmail,
+    isAuthLoading,
+    isAdminModalOpen,
+    closeAdminModal,
+    signInAsAdmin,
+    signOutAdmin,
+  } = useAdminAuth();
+
+  const isGateAllowed = isGatePassed || isAdmin || isAdminModalOpen;
+
+  const {
     participants,
     assignments,
     prizeEliminated,
@@ -84,17 +112,7 @@ export function App() {
     incrementHostRev,
     canPersonSpinColor,
     canSpinPrize,
-  } = useSyncedWheelState();
-
-  const {
-    isAdmin,
-    adminEmail,
-    isAuthLoading,
-    isAdminModalOpen,
-    closeAdminModal,
-    signInAsAdmin,
-    signOutAdmin,
-  } = useAdminAuth();
+  } = useSyncedWheelState({ enabled: isGateAllowed });
 
   const { isUnlocked, isTimeReached, isTestUnlocked, remaining } =
     usePrizeUnlockTimer();
@@ -312,6 +330,22 @@ export function App() {
     hostPosterRef.current?.playFromHook();
   }, []);
 
+  const handlePassWelcomeGate = useCallback(() => {
+    initAudio();
+    playRevSound();
+    try {
+      sessionStorage.setItem(SESSION_GATE_PASSED_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+    setIsGatePassed(true);
+  }, [initAudio, playRevSound]);
+
+  const handleWelcomeRejectSound = useCallback(() => {
+    initAudio();
+    playEliminateSound();
+  }, [initAudio, playEliminateSound]);
+
   const handleSwitchMode = (nextMode) => {
     if (isSpinning) return;
     setMode(nextMode);
@@ -334,10 +368,11 @@ export function App() {
     }
   }, []);
 
-  // Auto-launch guided tour once for first-time visitors after identity is chosen
+  // Auto-launch guided tour once for first-time visitors after passing gate & choosing identity
   useEffect(() => {
     if (hasAutoPromptedTourRef.current) return;
     if (
+      !isGateAllowed ||
       isInitialLoading ||
       isAuthLoading ||
       !myIdentity ||
@@ -362,6 +397,7 @@ export function App() {
       // Ignore
     }
   }, [
+    isGateAllowed,
     isInitialLoading,
     isAuthLoading,
     myIdentity,
@@ -459,6 +495,15 @@ export function App() {
   };
 
   const tickerText = `งบของขวัญ 150 บาท/ท่าน • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม (สิ่งของอื่นๆ เลือกได้ตามอิสระ) • ต้องการเพิ่ม/ลบ/แก้ไขรายชื่อ ติดต่อ Admin แพรว • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
+
+  if (!isGateAllowed) {
+    return (
+      <HostWelcomeGate
+        onEnterParty={handlePassWelcomeGate}
+        onRejectSound={handleWelcomeRejectSound}
+      />
+    );
+  }
 
   if (isInitialLoading || isAuthLoading) {
     return <InitialLoadingScreen />;

@@ -470,6 +470,50 @@ $$;
 
 grant execute on function public.increment_host_rev(text) to anon, authenticated;
 
+-- Public GET Summary RPC: ส่งเฉพาะตัวเลขสรุปจำนวนคน (ไม่เปิดเผยรายชื่อก่อนผ่านด่านเจ้าภาพ)
+create or replace function public.get_party_summary(p_room_id text default 'new_year_2026')
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state jsonb;
+  v_total int;
+  v_assigned int;
+  v_rev int;
+begin
+  select state into v_state
+  from public.wheel_state
+  where id = p_room_id;
+
+  if v_state is null then
+    return jsonb_build_object(
+      'ok', true,
+      'totalParticipants', 9,
+      'assignedCount', 0,
+      'remainingToSpin', 9,
+      'hostRevCount', 0
+    );
+  end if;
+
+  v_total := coalesce(jsonb_array_length(v_state->'participants'), 0);
+  select count(*) into v_assigned
+  from jsonb_object_keys(coalesce(v_state->'assignments', '{}'::jsonb));
+  v_rev := coalesce((v_state->>'hostRevCount')::int, 0);
+
+  return jsonb_build_object(
+    'ok', true,
+    'totalParticipants', v_total,
+    'assignedCount', v_assigned,
+    'remainingToSpin', greatest(0, v_total - v_assigned),
+    'hostRevCount', v_rev
+  );
+end;
+$$;
+
+grant execute on function public.get_party_summary(text) to anon, authenticated;
+
 -- =====================================================================
 -- 7. ลงทะเบียน Admin 1 คน (ทำครั้งเดียวหลังสร้าง User ใน Authentication → Users)
 --    1) ไปที่ Supabase Dashboard → Authentication → Users → Add user (Create new user)

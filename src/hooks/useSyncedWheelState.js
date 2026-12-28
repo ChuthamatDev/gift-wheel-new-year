@@ -94,7 +94,7 @@ function formatThaiTime() {
   });
 }
 
-export function useSyncedWheelState() {
+export function useSyncedWheelState({ enabled = true } = {}) {
   const [sharedState, setSharedState] = useState(() =>
     isSupabaseConfigured ? DEFAULT_SHARED_STATE : readLocalSharedState()
   );
@@ -108,7 +108,7 @@ export function useSyncedWheelState() {
     isSupabaseConfigured ? 'connecting' : 'local'
   ); // 'connecting' | 'cloud' | 'local' | 'error'
   const [isInitialLoading, setIsInitialLoading] = useState(
-    () => isSupabaseConfigured
+    () => isSupabaseConfigured && enabled
   );
   const [apiLoadingText, setApiLoadingText] = useState('');
 
@@ -187,11 +187,17 @@ export function useSyncedWheelState() {
     }
   }, [applyAndCacheState]);
 
-  // Subscribe to Supabase Realtime + backup polling + focus refetch + local BroadcastChannel
+  // Subscribe to Supabase Realtime + backup polling + focus refetch ONLY after passing gate
   useEffect(() => {
+    if (!enabled) return;
+
     let active = true;
     let realtimeChannel = null;
     let backupTimer = null;
+
+    if (isSupabaseConfigured) {
+      setIsInitialLoading(true);
+    }
 
     if (typeof BroadcastChannel !== 'undefined') {
       channelRef.current = new BroadcastChannel(CHANNEL_NAME);
@@ -267,7 +273,7 @@ export function useSyncedWheelState() {
         channelRef.current = null;
       }
     };
-  }, [fetchSupabaseState, applyAndCacheState]);
+  }, [enabled, fetchSupabaseState, applyAndCacheState]);
 
   useEffect(() => {
     if (myIdentity && !sharedState.participants.includes(myIdentity)) {

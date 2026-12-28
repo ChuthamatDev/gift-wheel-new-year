@@ -78,4 +78,5 @@ export const PRIZE_SLICE_COLORS = [
 export const STORAGE_KEY = 'ny_gift_wheel_shared_v2';
 export const SOUND_STORAGE_KEY = 'ny_gift_wheel_sound_v1';
 export const SESSION_IDENTITY_KEY = 'ny_gift_wheel_tab_identity_v2';
+export const SESSION_GATE_PASSED_KEY = 'ny_gift_wheel_gate_passed_v1';
 export const CHANNEL_NAME = 'ny_gift_wheel_sync_channel';

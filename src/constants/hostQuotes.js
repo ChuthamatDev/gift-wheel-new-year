@@ -50,3 +50,45 @@ export function pickNextHostQuote(currentQuote) {
 export function pickRevPopWord() {
   return REV_POP_WORDS[Math.floor(Math.random() * REV_POP_WORDS.length)];
 }
+
+export const HOST_WELCOME_LINES = [
+  'สวัสดีจ้า~ พี่ขี่เวฟน้ำเงินมาเฝ้าหน้าประตูเองเลยนะ! คุณใช่คนในแก๊งจับสลากปีใหม่บ้านแปดอุ้มไหม?',
+  'หยุดก่อนน้อง! หมวกกันน็อกสีชมพูขอสแกนหน้าหน่อย คุณคือผู้ร่วมสนุกกิจกรรมนี้ใช่ไหมจ๊ะ?',
+  'โย่วๆ ยินดีต้อนรับสู่ซอยบ้านแปดอุ้ม! ก่อนเข้าวงล้อ ขอถามก่อน... เป็นคนในแก๊งนี้ใช่เปล่า?',
+];
+
+export const HOST_OUTSIDER_ROASTS = [
+  {
+    title: 'อ้าว! ตรวจพบคนนอกหลงซอย!',
+    body: 'เวฟน้ำเงินไม่รับคนนอกนะจ๊ะ ตอนนี้แก๊งเรามีครบ {count} คนแล้ว เชิญยูเทิร์นกลับไปซอยข้างๆ ได้เลยเพื่อน!',
+  },
+  {
+    title: 'หยุดเลย! บัตรผ่านไม่มีห้ามเข้านะจ๊ะ',
+    body: 'งานนี้เฉพาะผู้ร่วมสนุก {count} คนของบ้านแปดอุ้มเท่านั้น ถ้าอยากแจมปีหน้าค่อยมาลงชื่อกับ Admin แพรว นะ!',
+  },
+  {
+    title: 'แอบส่องเหรอจ๊ะ? ไม่ให้ดูหรอก!',
+    body: 'เจ้าภาพเฝ้าหน้าประตูแน่นหนากว่า รปภ. หมู่บ้านอีกนะ บอกเลยว่าคนนอกหมดสิทธิ์แอบดูสีเพื่อนจ้า!',
+  },
+  {
+    title: 'เบิ้ลท่อไล่แล้วนะ บรื้นนน!',
+    body: 'มาดูเฉยๆ ไม่ได้นะเพื่อน แก๊งเรามี {count} คนกำลังลุ้นของขวัญกันอยู่ เชิญไปหาข้าวกินก่อนนะจ๊ะ!',
+  },
+];
+
+export function pickWelcomeLine() {
+  return HOST_WELCOME_LINES[
+    Math.floor(Math.random() * HOST_WELCOME_LINES.length)
+  ];
+}
+
+export function pickOutsiderRoast(count, excludeTitle = '') {
+  const candidates = HOST_OUTSIDER_ROASTS.filter(
+    (item) => item.title !== excludeTitle
+  );
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+  return {
+    title: chosen.title,
+    body: chosen.body.replaceAll('{count}', String(count)),
+  };
+}
