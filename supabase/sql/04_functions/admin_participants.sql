@@ -1,6 +1,9 @@
 -- =====================================================================
 -- Admin Participant Management RPCs (Add / Remove)
 -- Requires valid Admin session token (public.admin_verify_session).
+-- Locks add/remove once Gift Exchange or Grand Prize has started so
+-- mid-game mutations can never cause gift deadlocks or stuck prize state.
+-- (Allowed while only Color Wheel assignments exist.)
 -- =====================================================================
 
 -- Remove legacy 2-argument overloads from earlier schema versions
@@ -27,18 +30,27 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'unauthorized');
   end if;
 
-  v_name := btrim(coalesce(p_name, ''));
+  v_name := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
   if char_length(v_name) = 0 or char_length(v_name) > 24 then
     return jsonb_build_object('ok', false, 'reason', 'empty');
   end if;
 
   v_state := public._ensure_and_lock_wheel_room(p_room_id);
+
+  -- Lock mutations once Gift Exchange or Grand Prize has started
+  if exists (select 1 from jsonb_each(coalesce(v_state->'giftDraws', '{}'::jsonb)))
+    or jsonb_array_length(coalesce(v_state->'prizeEliminated', '[]'::jsonb)) > 0
+    or (v_state->'prizeWinner' is not null and jsonb_typeof(v_state->'prizeWinner') = 'object')
+  then
+    return jsonb_build_object('ok', false, 'reason', 'game_in_progress', 'state', v_state);
+  end if;
+
   v_participants := coalesce(v_state->'participants', '[]'::jsonb);
 
   if exists (
     select 1
     from jsonb_array_elements_text(v_participants) as elem
-    where elem = v_name
+    where lower(regexp_replace(btrim(elem), '\s+', ' ', 'g')) = lower(v_name)
   ) then
     return jsonb_build_object('ok', false, 'reason', 'duplicate', 'state', v_state);
   end if;
@@ -80,6 +92,7 @@ declare
   v_eliminated jsonb;
   v_new_eliminated jsonb;
   v_winner jsonb;
+  v_remaining_survivors text[];
   v_next jsonb;
 begin
   if not public.admin_verify_session(p_admin_token) then
@@ -87,6 +100,15 @@ begin
   end if;
 
   v_state := public._ensure_and_lock_wheel_room(p_room_id);
+
+  -- Lock mutations once Gift Exchange or Grand Prize has started
+  if exists (select 1 from jsonb_each(coalesce(v_state->'giftDraws', '{}'::jsonb)))
+    or jsonb_array_length(coalesce(v_state->'prizeEliminated', '[]'::jsonb)) > 0
+    or (v_state->'prizeWinner' is not null and jsonb_typeof(v_state->'prizeWinner') = 'object')
+  then
+    return jsonb_build_object('ok', false, 'reason', 'game_in_progress', 'state', v_state);
+  end if;
+
   v_participants := coalesce(v_state->'participants', '[]'::jsonb);
 
   if jsonb_array_length(v_participants) <= 2 then
@@ -124,6 +146,27 @@ begin
   v_winner := v_state->'prizeWinner';
   if v_winner is not null and jsonb_typeof(v_winner) = 'object' and v_winner->>'name' = p_name then
     v_winner := 'null'::jsonb;
+  end if;
+
+  -- Defensive guard: never leave Grand Prize stuck with 1 survivor and no winner
+  if (v_winner is null or jsonb_typeof(v_winner) <> 'object')
+    and jsonb_array_length(v_new_eliminated) > 0
+  then
+    select array_agg(p)
+    into v_remaining_survivors
+    from jsonb_array_elements_text(v_new_participants) as p
+    where not exists (
+      select 1
+      from jsonb_array_elements(v_new_eliminated) as e
+      where e->>'name' = p
+    );
+
+    if coalesce(array_length(v_remaining_survivors, 1), 0) = 1 then
+      v_winner := jsonb_build_object(
+        'name', v_remaining_survivors[1],
+        'time', to_char(now() at time zone 'Asia/Bangkok', 'HH24:MI')
+      );
+    end if;
   end if;
 
   v_next := v_state

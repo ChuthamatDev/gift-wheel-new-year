@@ -22,6 +22,7 @@ import {
   ApiLoadingOverlay,
   ConfettiOverlay,
   ConfirmModal,
+  ConnectionErrorScreen,
   InitialLoadingScreen,
   OnboardingTour,
   ToastContainer,
@@ -72,6 +73,7 @@ export function App() {
   const confettiRef = useRef(null);
   const hostPosterRef = useRef(null);
   const hasAutoPromptedTourRef = useRef(false);
+  const activeSpinGiftReceiverRef = useRef(null);
 
   const {
     soundEnabled,
@@ -89,6 +91,7 @@ export function App() {
     adminEmail,
     isAuthLoading,
     isAdminRoute,
+    verifySavedSession,
     navigateHomeFromAdmin,
     signInAsAdmin,
     signOutAdmin,
@@ -104,10 +107,14 @@ export function App() {
     giftDraws,
     prizeEliminated,
     prizeWinner,
+    prizeUnlockAt,
     hostRevCount,
     syncStatus,
     isInitialLoading,
+    initialLoadError,
+    retryInitialLoad,
     apiLoadingText,
+    isParticipantMutationLocked,
     myIdentity,
     setMyIdentity,
     addParticipant,
@@ -115,6 +122,7 @@ export function App() {
     commitColorAssignment,
     commitGiftDraw,
     resetGiftDraws,
+    resetPrize,
     eliminatePrizeParticipant,
     incrementHostRev,
     canPersonSpinColor,
@@ -122,7 +130,7 @@ export function App() {
   } = useSyncedWheelState({ enabled: shouldLoadWheelData, adminToken });
 
   const { isUnlocked, isTimeReached, isTestUnlocked, remaining } =
-    usePrizeUnlockTimer();
+    usePrizeUnlockTimer({ isAdmin, unlockAtIso: prizeUnlockAt });
 
   const showToast = useCallback((message, type = 'info') => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -303,6 +311,8 @@ export function App() {
         showToast('จับสลากของขวัญครบทุกคนแล้ว!', 'info');
         return false;
       }
+      // Lock target receiver at spin start so mid-spin Realtime updates never shift target
+      activeSpinGiftReceiverRef.current = activeGiftReceiver;
     } else {
       if (!isUnlocked) {
         showToast(`รางวัลใหญ่พิเศษเปิดหมุนวันที่ ${PRIZE_UNLOCK_LABEL}`, 'error');
@@ -351,13 +361,21 @@ export function App() {
         }
         playWinSound();
         confettiRef.current?.launch();
+        if (result.wasFallbackColor && winningSegment.data?.name) {
+          showToast(
+            `${winningSegment.data.name} เพิ่งถูกสุ่มไปพอดี ระบบจึงสุ่ม${result.assignedColor.name}ให้แทน`,
+            'info'
+          );
+        }
         setModalResult({
           type: 'color',
           person: myIdentity,
           color: result.assignedColor,
         });
       } else if (mode === 'gift') {
-        const receiver = activeGiftReceiver;
+        const receiver =
+          activeSpinGiftReceiverRef.current || activeGiftReceiver;
+        activeSpinGiftReceiverRef.current = null;
         const result = await commitGiftDraw(receiver, winningSegment.data);
         if (!result.ok) {
           showToast(
@@ -381,13 +399,21 @@ export function App() {
           color: result.draw.color || assignments[result.draw.from] || null,
         });
       } else {
-        const result = await eliminatePrizeParticipant(winningSegment.data);
+        const result = await eliminatePrizeParticipant(winningSegment.data, {
+          isTestUnlocked,
+        });
         if (!result.ok) {
           showToast(
-            result.reason === 'network_error'
-              ? 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
-              : 'รายชื่อนี้ถูกคัดออกไปแล้ว หรือเกมจบลงแล้ว',
-            'info'
+            result.reason === 'prize_locked'
+              ? `ยังไม่ถึงเวลาเปิดหมุน ${PRIZE_UNLOCK_LABEL} (อ้างอิงเวลาเซิร์ฟเวอร์)`
+              : result.reason === 'schema_outdated'
+                ? 'กรุณารัน migration v1.0.3 (หรือ schema.sql ล่าสุด) ใน Supabase SQL Editor ก่อน'
+                : result.reason === 'network_error'
+                  ? 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+                  : 'รายชื่อนี้ถูกคัดออกไปแล้ว หรือเกมจบลงแล้ว',
+            result.reason === 'prize_locked' || result.reason === 'schema_outdated'
+              ? 'error'
+              : 'info'
           );
           return;
         }
@@ -412,6 +438,7 @@ export function App() {
       commitColorAssignment,
       commitGiftDraw,
       eliminatePrizeParticipant,
+      isTestUnlocked,
       playWinSound,
       playEliminateSound,
       showToast,
@@ -560,6 +587,13 @@ export function App() {
       showToast('เฉพาะ Admin เท่านั้นที่สามารถเพิ่มรายชื่อได้', 'error');
       return;
     }
+    if (isParticipantMutationLocked) {
+      showToast(
+        'ล็อกการเพิ่ม/ลบรายชื่อ เนื่องจากเริ่มจับของขวัญหรือคัดออกรางวัลใหญ่แล้ว',
+        'error'
+      );
+      return;
+    }
     setConfirmState({
       title: 'ยืนยันการเพิ่มรายชื่อ',
       message: `คุณต้องการเพิ่ม "${name}" เข้ารายชื่อผู้ร่วมสนุกใช่หรือไม่?`,
@@ -571,6 +605,11 @@ export function App() {
         if (res.ok) {
           onAfterAdd?.();
           showToast(`เพิ่ม "${res.name}" เข้ารายชื่อแล้ว`, 'success');
+        } else if (res.reason === 'game_in_progress') {
+          showToast(
+            'ล็อกการเพิ่ม/ลบรายชื่อ กรุณารีเซ็ตโหมดจับของขวัญ/รางวัลใหญ่ก่อน',
+            'error'
+          );
         } else if (res.reason === 'duplicate') {
           showToast(`มีชื่อ "${name}" อยู่ในรายชื่อแล้ว`, 'error');
         } else if (res.reason === 'unauthorized') {
@@ -585,6 +624,13 @@ export function App() {
   const handleRequestDeleteParticipant = (name) => {
     if (!isAdmin) {
       showToast('เฉพาะ Admin เท่านั้นที่สามารถลบรายชื่อได้', 'error');
+      return;
+    }
+    if (isParticipantMutationLocked) {
+      showToast(
+        'ล็อกการเพิ่ม/ลบรายชื่อ เนื่องจากเริ่มจับของขวัญหรือคัดออกรางวัลใหญ่แล้ว',
+        'error'
+      );
       return;
     }
     if (participants.length <= 2) {
@@ -604,11 +650,43 @@ export function App() {
         const res = await removeParticipant(name);
         if (res.ok) {
           showToast(`ลบ "${name}" ออกจากรายชื่อแล้ว`, 'info');
+        } else if (res.reason === 'game_in_progress') {
+          showToast(
+            'ล็อกการเพิ่ม/ลบรายชื่อ กรุณารีเซ็ตโหมดจับของขวัญ/รางวัลใหญ่ก่อน',
+            'error'
+          );
         } else if (res.reason === 'unauthorized') {
           showToast('ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบที่ /admin)', 'error');
         } else if (res.reason === 'min_participants') {
           showToast('ต้องมีรายชื่อผู้ร่วมสนุกอย่างน้อย 2 คน', 'error');
         } else if (res.reason === 'network_error') {
+          showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่', 'error');
+        }
+      },
+    });
+  };
+
+  const handleRequestResetPrize = () => {
+    if (!isAdmin) return;
+    setConfirmState({
+      title: 'รีเซ็ตผลรางวัลใหญ่พิเศษทั้งหมด?',
+      message:
+        'ทำเนียบผู้ตกรอบและผู้ชนะรางวัลใหญ่พิเศษจะถูกล้างออกเพื่อเริ่มใหม่ (รายชื่อ ผลสุ่มสี และผลจับของขวัญจะไม่ถูกลบ)',
+      confirmLabel: 'รีเซ็ตผลรางวัลใหญ่',
+      variant: 'danger',
+      onConfirm: async () => {
+        setConfirmState(null);
+        const res = await resetPrize();
+        if (res.ok) {
+          showToast('รีเซ็ตผลรางวัลใหญ่พิเศษเรียบร้อยแล้ว', 'info');
+        } else if (res.reason === 'schema_outdated') {
+          showToast(
+            'กรุณารัน migration v1.0.3 (หรือ schema.sql ล่าสุด) ใน Supabase SQL Editor ก่อน',
+            'error'
+          );
+        } else if (res.reason === 'unauthorized') {
+          showToast('ไม่มีสิทธิ์ Admin (กรุณาเข้าสู่ระบบที่ /admin)', 'error');
+        } else {
           showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่', 'error');
         }
       },
@@ -671,6 +749,17 @@ export function App() {
 
   if (isInitialLoading || isAuthLoading) {
     return <InitialLoadingScreen />;
+  }
+
+  if (initialLoadError) {
+    return (
+      <ConnectionErrorScreen
+        onRetry={() => {
+          verifySavedSession();
+          retryInitialLoad();
+        }}
+      />
+    );
   }
 
   return (
@@ -826,7 +915,7 @@ export function App() {
             </div>
 
             <WheelCanvas
-              key={`${mode}-${mode === 'gift' ? activeGiftReceiver || 'done' : ''}`}
+              key={mode}
               segments={segments}
               canSpin={canSpin}
               isSpinning={isSpinning}
@@ -847,6 +936,7 @@ export function App() {
                   myIdentity={myIdentity}
                   isSpinning={isSpinning}
                   isAdmin={isAdmin}
+                  isMutationLocked={isParticipantMutationLocked}
                   onRequestAdd={handleRequestAddParticipant}
                   onRequestDelete={handleRequestDeleteParticipant}
                   onPreviewTheme={setPreviewTheme}
@@ -887,11 +977,14 @@ export function App() {
                   prizeEliminated={prizeEliminated}
                   prizeWinner={prizeWinner}
                   isUnlocked={isUnlocked}
+                  isAdmin={isAdmin}
+                  isSpinning={isSpinning}
                   hostQuote={hostQuote}
                   hostRevCount={hostRevCount}
                   onRevHost={handleRevHost}
                   onNextQuote={handleNextHostQuote}
                   onOpenPoster={handleOpenHostPoster}
+                  onRequestResetPrize={handleRequestResetPrize}
                 />
                 {prizeEliminated.length > 0 && (
                   <HostShowcaseCard

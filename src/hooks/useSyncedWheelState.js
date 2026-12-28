@@ -5,6 +5,8 @@ import {
   DEFAULT_PARTICIPANTS,
   getAvailableColors,
   getValidGiftGivers,
+  isGameInProgressForParticipants,
+  normalizeParticipantName,
   resolveColorId,
   SESSION_IDENTITY_KEY,
   STORAGE_KEY,
@@ -25,8 +27,20 @@ const DEFAULT_SHARED_STATE = {
   giftDraws: {}, // { [receiverName]: { from, color, time } }
   prizeEliminated: [],
   prizeWinner: null,
+  prizeUnlockAt: null,
   hostRevCount: 0,
 };
+
+function isMissingRpcError(error) {
+  const code = String(error?.code || '');
+  const msg = String(error?.message || '').toLowerCase();
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist')
+  );
+}
 
 function normalizeGiftDraws(rawGiftDraws) {
   if (!rawGiftDraws || typeof rawGiftDraws !== 'object') return {};
@@ -75,6 +89,10 @@ function normalizeSharedState(parsed) {
             name: parsed.prizeWinner.name,
             time: parsed.prizeWinner.time,
           }
+        : null,
+    prizeUnlockAt:
+      typeof parsed.prizeUnlockAt === 'string' && parsed.prizeUnlockAt.trim()
+        ? parsed.prizeUnlockAt.trim()
         : null,
     hostRevCount:
       typeof parsed.hostRevCount === 'number' &&
@@ -131,11 +149,14 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
   const [isInitialLoading, setIsInitialLoading] = useState(
     () => isSupabaseConfigured && enabled
   );
+  const [initialLoadError, setInitialLoadError] = useState(false);
   const [apiLoadingText, setApiLoadingText] = useState('');
 
   const channelRef = useRef(null);
   const sharedStateRef = useRef(sharedState);
   const mutationVersionRef = useRef(0);
+  const hasLoadedCloudRef = useRef(false);
+  const pendingRevCallsRef = useRef(0);
 
   useEffect(() => {
     sharedStateRef.current = sharedState;
@@ -157,6 +178,13 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
   const applyAndCacheState = useCallback(
     (nextState) => {
       const normalized = normalizeSharedState(nextState);
+      // Prevent stale out-of-order RPC/Realtime responses from rolling back rapid rev clicks
+      if (pendingRevCallsRef.current > 0) {
+        normalized.hostRevCount = Math.max(
+          normalized.hostRevCount,
+          sharedStateRef.current.hostRevCount || 0
+        );
+      }
       setSharedState(normalized);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
@@ -173,6 +201,7 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
   const fetchSupabaseState = useCallback(async () => {
     if (!supabase) {
       setIsInitialLoading(false);
+      setInitialLoadError(false);
       return null;
     }
     const reqVersion = mutationVersionRef.current;
@@ -187,9 +216,14 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
       if (error) {
         console.error('[Supabase] Failed to fetch wheel_state:', error);
         setSyncStatus('error');
+        if (!hasLoadedCloudRef.current) {
+          setInitialLoadError(true);
+        }
         return null;
       }
 
+      hasLoadedCloudRef.current = true;
+      setInitialLoadError(false);
       setSyncStatus('cloud');
       const normalized = data?.state
         ? normalizeSharedState(data.state)
@@ -202,11 +236,20 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
     } catch (err) {
       console.error('[Supabase] Unexpected fetch error:', err);
       setSyncStatus('error');
+      if (!hasLoadedCloudRef.current) {
+        setInitialLoadError(true);
+      }
       return null;
     } finally {
       setIsInitialLoading(false);
     }
   }, [applyAndCacheState]);
+
+  const retryInitialLoad = useCallback(() => {
+    setInitialLoadError(false);
+    setIsInitialLoading(true);
+    return fetchSupabaseState();
+  }, [fetchSupabaseState]);
 
   // Subscribe to Supabase Realtime + backup polling + focus refetch ONLY after passing gate
   useEffect(() => {
@@ -338,7 +381,7 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
   // Admin-only RPC: Add participant (verified via p_admin_token in Postgres)
   const addParticipant = useCallback(
     async (rawName) => {
-      const name = rawName.trim();
+      const name = normalizeParticipantName(rawName);
       if (!name) return { ok: false, reason: 'empty' };
 
       mutationVersionRef.current += 1;
@@ -374,7 +417,15 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
 
       // Offline local fallback (only when Supabase is not configured)
       const latest = readLocalSharedState();
-      if (latest.participants.includes(name)) {
+      if (isGameInProgressForParticipants(latest)) {
+        return { ok: false, reason: 'game_in_progress' };
+      }
+      if (
+        latest.participants.some(
+          (p) =>
+            normalizeParticipantName(p).toLowerCase() === name.toLowerCase()
+        )
+      ) {
         return { ok: false, reason: 'duplicate' };
       }
       applyAndCacheState({
@@ -433,6 +484,9 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
 
       // Offline local fallback
       const latest = readLocalSharedState();
+      if (isGameInProgressForParticipants(latest)) {
+        return { ok: false, reason: 'game_in_progress' };
+      }
       if (latest.participants.length <= 2) {
         return { ok: false, reason: 'min_participants' };
       }
@@ -494,7 +548,14 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
           if (data.state) {
             applyAndCacheState(data.state);
           }
-          return data;
+          const wasFallbackColor = Boolean(
+            data.ok &&
+              preferredColor &&
+              data.assignedColor &&
+              resolveColorId(preferredColor) !==
+                resolveColorId(data.assignedColor)
+          );
+          return { ...data, wasFallbackColor };
         } finally {
           setApiLoadingText('');
         }
@@ -526,7 +587,14 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
           [person]: finalColor,
         },
       });
-      return { ok: true, assignedColor: finalColor };
+      return {
+        ok: true,
+        assignedColor: finalColor,
+        wasFallbackColor: Boolean(
+          preferredColor &&
+            resolveColorId(preferredColor) !== resolveColorId(finalColor)
+        ),
+      };
     },
     [applyAndCacheState]
   );
@@ -648,9 +716,49 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
     return { ok: true };
   }, [applyAndCacheState, adminToken]);
 
-  // Public RPC: Eliminate 1 participant in Grand Prize mode (atomic FOR UPDATE lock)
+  // Admin-only RPC: Reset Grand Prize board (eliminated list & winner only)
+  const resetPrize = useCallback(async () => {
+    mutationVersionRef.current += 1;
+
+    if (supabase) {
+      setApiLoadingText('กำลังรีเซ็ตผลรางวัลใหญ่พิเศษ...');
+      try {
+        const { data, error } = await supabase.rpc('admin_reset_prize', {
+          p_room_id: WHEEL_ROOM_ID,
+          p_admin_token: adminToken,
+        });
+
+        if (error || !data) {
+          console.error('[Supabase] admin_reset_prize error:', error);
+          if (isMissingRpcError(error)) {
+            return { ok: false, reason: 'schema_outdated' };
+          }
+          const isPermError =
+            error?.code === '42501' ||
+            error?.message?.toLowerCase().includes('permission');
+          return {
+            ok: false,
+            reason: isPermError ? 'unauthorized' : 'network_error',
+          };
+        }
+
+        if (data.state) {
+          applyAndCacheState(data.state);
+        }
+        return data;
+      } finally {
+        setApiLoadingText('');
+      }
+    }
+
+    const latest = readLocalSharedState();
+    applyAndCacheState({ ...latest, prizeEliminated: [], prizeWinner: null });
+    return { ok: true };
+  }, [applyAndCacheState, adminToken]);
+
+  // Public RPC: Eliminate 1 participant in Grand Prize mode (server time-lock + FOR UPDATE lock)
   const eliminatePrizeParticipant = useCallback(
-    async (eliminatedName) => {
+    async (eliminatedName, { isTestUnlocked = false } = {}) => {
       mutationVersionRef.current += 1;
 
       const current = sharedStateRef.current;
@@ -658,7 +766,11 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
       const survivorsBefore = current.participants.filter(
         (p) => !eliminatedSet.has(p)
       );
-      const round = current.prizeEliminated.length + 1;
+      const maxRound = current.prizeEliminated.reduce(
+        (max, item) => Math.max(max, Number(item?.round) || 0),
+        0
+      );
+      const round = maxRound + 1;
       const isLastElimination = survivorsBefore.length === 2;
       const usedTitles = current.prizeEliminated.map((e) => e.roastTitle);
       const roast = pickEliminationRoast({
@@ -678,6 +790,8 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
               p_eliminated_name: eliminatedName,
               p_roast: roast,
               p_time: time,
+              p_admin_token: adminToken || null,
+              p_test_unlock: Boolean(isTestUnlocked),
             }
           );
 
@@ -686,7 +800,12 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
               '[Supabase] eliminate_prize_participant error:',
               error
             );
-            return { ok: false, reason: 'network_error' };
+            return {
+              ok: false,
+              reason: isMissingRpcError(error)
+                ? 'schema_outdated'
+                : 'network_error',
+            };
           }
 
           if (data.state) {
@@ -717,8 +836,12 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
       const survivorsAfter = latestSurvivors.filter(
         (p) => p !== eliminatedName
       );
+      const latestMaxRound = latest.prizeEliminated.reduce(
+        (max, item) => Math.max(max, Number(item?.round) || 0),
+        0
+      );
       const entry = {
-        round: latest.prizeEliminated.length + 1,
+        round: latestMaxRound + 1,
         name: eliminatedName,
         time,
         roastBadge: roast.badge,
@@ -742,28 +865,42 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
         survivorsLeft: survivorsAfter.length,
       };
     },
-    [applyAndCacheState]
+    [applyAndCacheState, adminToken]
   );
 
-  // Public RPC: Increment host motorcycle rev counter atomically
+  // Public RPC: Increment host motorcycle rev counter atomically (monotonically safe during bursts)
   const incrementHostRev = useCallback(async () => {
     mutationVersionRef.current += 1;
+    pendingRevCallsRef.current += 1;
     setSharedState((prev) => ({
       ...prev,
       hostRevCount: (prev.hostRevCount || 0) + 1,
     }));
 
     if (supabase) {
-      const { data, error } = await supabase.rpc('increment_host_rev', {
-        p_room_id: WHEEL_ROOM_ID,
-      });
-      if (!error && data?.state) {
-        applyAndCacheState(data.state);
-        return data.hostRevCount;
+      try {
+        const { data, error } = await supabase.rpc('increment_host_rev', {
+          p_room_id: WHEEL_ROOM_ID,
+        });
+        pendingRevCallsRef.current = Math.max(
+          0,
+          pendingRevCallsRef.current - 1
+        );
+        if (!error && data?.state) {
+          applyAndCacheState(data.state);
+          return data.hostRevCount;
+        }
+        return sharedStateRef.current.hostRevCount;
+      } catch {
+        pendingRevCallsRef.current = Math.max(
+          0,
+          pendingRevCallsRef.current - 1
+        );
+        return sharedStateRef.current.hostRevCount;
       }
-      return sharedStateRef.current.hostRevCount;
     }
 
+    pendingRevCallsRef.current = Math.max(0, pendingRevCallsRef.current - 1);
     const latest = readLocalSharedState();
     const nextCount = (latest.hostRevCount || 0) + 1;
     applyAndCacheState({
@@ -789,16 +926,23 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
     return survivors.length >= 2;
   }, []);
 
+  const isParticipantMutationLocked =
+    isGameInProgressForParticipants(sharedState);
+
   return {
     participants: sharedState.participants,
     assignments: sharedState.assignments,
     giftDraws: sharedState.giftDraws,
     prizeEliminated: sharedState.prizeEliminated,
     prizeWinner: sharedState.prizeWinner,
+    prizeUnlockAt: sharedState.prizeUnlockAt,
     hostRevCount: sharedState.hostRevCount,
     syncStatus,
     isInitialLoading,
+    initialLoadError,
+    retryInitialLoad,
     apiLoadingText,
+    isParticipantMutationLocked,
     myIdentity,
     setMyIdentity,
     addParticipant,
@@ -806,6 +950,7 @@ export function useSyncedWheelState({ enabled = true, adminToken = '' } = {}) {
     commitColorAssignment,
     commitGiftDraw,
     resetGiftDraws,
+    resetPrize,
     eliminatePrizeParticipant,
     incrementHostRev,
     canPersonSpinColor,

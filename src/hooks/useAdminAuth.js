@@ -47,6 +47,17 @@ function saveToken(token) {
   }
 }
 
+function isMissingFunctionError(error) {
+  const code = String(error?.code || '');
+  const msg = String(error?.message || '').toLowerCase();
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist')
+  );
+}
+
 export function useAdminAuth() {
   const [adminToken, setAdminToken] = useState(readSavedToken);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -62,10 +73,7 @@ export function useAdminAuth() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Verify saved admin session token against Supabase DB on mount
-  useEffect(() => {
-    let active = true;
-
+  const verifySavedSession = useCallback(async () => {
     if (!supabase) {
       setIsAuthLoading(false);
       return;
@@ -79,38 +87,43 @@ export function useAdminAuth() {
       return;
     }
 
-    supabase
-      .rpc('admin_verify_session', { p_token: token })
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (!error && data === true) {
-          setAdminToken(token);
-          setIsAdmin(true);
-          setAdminUsername('admin');
-          if (checkIsAdminPath()) {
-            replaceToHomePath();
-            setIsAdminRoute(false);
-          }
-        } else {
-          saveToken('');
-          setAdminToken('');
-          setIsAdmin(false);
-          setAdminUsername(null);
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        setIsAdmin(false);
-        setAdminUsername(null);
-      })
-      .finally(() => {
-        if (active) setIsAuthLoading(false);
+    try {
+      const { data, error } = await supabase.rpc('admin_verify_session', {
+        p_token: token,
       });
 
-    return () => {
-      active = false;
-    };
+      if (!error && data === true) {
+        setAdminToken(token);
+        setIsAdmin(true);
+        setAdminUsername('admin');
+        if (checkIsAdminPath()) {
+          replaceToHomePath();
+          setIsAdminRoute(false);
+        }
+      } else if (!error && data === false) {
+        // Clear token ONLY when server explicitly confirms session is invalid/expired
+        saveToken('');
+        setAdminToken('');
+        setIsAdmin(false);
+        setAdminUsername(null);
+      } else {
+        // Preserve token in storage on transient network errors so Retry/reload recovers cleanly
+        console.warn('[Supabase] admin_verify_session transient error:', error);
+        setIsAdmin(false);
+        setAdminUsername(null);
+      }
+    } catch (err) {
+      console.warn('[Supabase] admin_verify_session network error:', err);
+      setIsAdmin(false);
+      setAdminUsername(null);
+    } finally {
+      setIsAuthLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    verifySavedSession();
+  }, [verifySavedSession]);
 
   const navigateHomeFromAdmin = useCallback(() => {
     replaceToHomePath();
@@ -127,34 +140,47 @@ export function useAdminAuth() {
 
     const trimmedUser = username.trim();
     if (!trimmedUser || !password) {
-      return { ok: false, message: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่านให้ครบถ้วน' };
-    }
-
-    const { data, error } = await supabase.rpc('admin_login', {
-      p_username: trimmedUser,
-      p_password: password,
-    });
-
-    if (error) {
-      console.error('[Supabase] admin_login error:', error);
       return {
         ok: false,
-        message:
-          'ไม่พบฟังก์ชัน admin_login กรุณารันสคริปต์ supabase/schema.sql ล่าสุดใน Supabase SQL Editor ก่อน',
+        message: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่านให้ครบถ้วน',
       };
     }
 
-    if (!data?.ok || !data?.token) {
-      return { ok: false, message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' };
-    }
+    try {
+      const { data, error } = await supabase.rpc('admin_login', {
+        p_username: trimmedUser,
+        p_password: password,
+      });
 
-    saveToken(data.token);
-    setAdminToken(data.token);
-    setIsAdmin(true);
-    setAdminUsername(data.username || 'admin');
-    replaceToHomePath();
-    setIsAdminRoute(false);
-    return { ok: true };
+      if (error) {
+        console.error('[Supabase] admin_login error:', error);
+        return {
+          ok: false,
+          message: isMissingFunctionError(error)
+            ? 'ไม่พบฟังก์ชัน admin_login กรุณารันสคริปต์ supabase/schema.sql ล่าสุดใน Supabase SQL Editor ก่อน'
+            : 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่',
+        };
+      }
+
+      if (!data?.ok || !data?.token) {
+        return { ok: false, message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' };
+      }
+
+      saveToken(data.token);
+      setAdminToken(data.token);
+      setIsAdmin(true);
+      setAdminUsername(data.username || 'admin');
+      replaceToHomePath();
+      setIsAdminRoute(false);
+      return { ok: true };
+    } catch (err) {
+      console.error('[Supabase] admin_login unexpected error:', err);
+      return {
+        ok: false,
+        message:
+          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่',
+      };
+    }
   }, []);
 
   const signOutAdmin = useCallback(async () => {
@@ -174,6 +200,7 @@ export function useAdminAuth() {
     adminEmail: adminUsername,
     isAuthLoading,
     isAdminRoute,
+    verifySavedSession,
     navigateHomeFromAdmin,
     signInAsAdmin,
     signOutAdmin,
