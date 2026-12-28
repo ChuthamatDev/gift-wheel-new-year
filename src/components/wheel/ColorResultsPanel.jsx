@@ -31,7 +31,10 @@ export function ColorResultsPanel({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E6E1D6] p-4 sm:p-5 flex flex-col gap-3">
+    <div
+      data-tour="results"
+      className="bg-white rounded-2xl border border-[#E6E1D6] p-4 sm:p-5 flex flex-col gap-3"
+    >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-900 truncate">

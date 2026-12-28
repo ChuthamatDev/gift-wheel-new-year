@@ -45,6 +45,7 @@ export function HostShowcaseCard({
 
   return (
     <div
+      data-tour="host"
       className={
         isWaiting
           ? 'rounded-xl bg-[#FAF8F5] border border-[#E6E1D6] p-3.5 sm:p-4 flex flex-col gap-3'

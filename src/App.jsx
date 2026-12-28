@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Crown, Lock, Trophy } from 'lucide-react';
 import {
   ALL_COLORS,
@@ -11,6 +11,7 @@ import {
   pickNextHostQuote,
 } from './constants/hostQuotes';
 import { PRIZE_UNLOCK_LABEL } from './constants/roastMessages';
+import { TOUR_STORAGE_KEY } from './constants/tourSteps';
 import { useSound } from './hooks/useSound';
 import { useSyncedWheelState } from './hooks/useSyncedWheelState';
 import { usePrizeUnlockTimer } from './hooks/usePrizeUnlockTimer';
@@ -20,6 +21,7 @@ import {
   ConfettiOverlay,
   ConfirmModal,
   InitialLoadingScreen,
+  OnboardingTour,
   ToastContainer,
 } from './components/ui';
 import { Footer, Header, RulesTicker } from './components/layout';
@@ -48,9 +50,11 @@ export function App() {
   const [toasts, setToasts] = useState([]);
   const [hostQuote, setHostQuote] = useState(HOST_SONG_A_QUOTES[0]);
   const [isHostPosterOpen, setIsHostPosterOpen] = useState(false);
+  const [isTourOpen, setIsTourOpen] = useState(false);
 
   const confettiRef = useRef(null);
   const hostPosterRef = useRef(null);
+  const hasAutoPromptedTourRef = useRef(false);
 
   const {
     soundEnabled,
@@ -313,6 +317,60 @@ export function App() {
     setMode(nextMode);
   };
 
+  const handleStartTour = useCallback(() => {
+    if (isSpinning) return;
+    if (mode !== 'color') {
+      setMode('color');
+    }
+    setIsTourOpen(true);
+  }, [isSpinning, mode]);
+
+  const handleCompleteTour = useCallback(() => {
+    setIsTourOpen(false);
+    try {
+      localStorage.setItem(TOUR_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  // Auto-launch guided tour once for first-time visitors after identity is chosen
+  useEffect(() => {
+    if (hasAutoPromptedTourRef.current) return;
+    if (
+      isInitialLoading ||
+      isAuthLoading ||
+      !myIdentity ||
+      isIdentityModalOpen ||
+      isAdminModalOpen ||
+      Boolean(modalResult) ||
+      isHostPosterOpen
+    ) {
+      return;
+    }
+    hasAutoPromptedTourRef.current = true;
+    try {
+      const done = localStorage.getItem(TOUR_STORAGE_KEY);
+      if (!done) {
+        const timer = setTimeout(() => {
+          setMode('color');
+          setIsTourOpen(true);
+        }, 350);
+        return () => clearTimeout(timer);
+      }
+    } catch {
+      // Ignore
+    }
+  }, [
+    isInitialLoading,
+    isAuthLoading,
+    myIdentity,
+    isIdentityModalOpen,
+    isAdminModalOpen,
+    modalResult,
+    isHostPosterOpen,
+  ]);
+
   const handleSelectIdentity = (name) => {
     setMyIdentity(name);
     setIsIdentityModalOpen(false);
@@ -423,6 +481,7 @@ export function App() {
           onOpenIdentityModal={() => setIsIdentityModalOpen(true)}
           onSwitchMode={handleSwitchMode}
           onToggleSound={toggleSound}
+          onStartTour={handleStartTour}
         />
 
         <RulesTicker text={tickerText} />
@@ -430,7 +489,10 @@ export function App() {
         {/* Main Content Grid */}
         <main className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
           {/* Left: Wheel */}
-          <section className="lg:col-span-7 bg-white rounded-2xl border border-[#E6E1D6] p-4 sm:p-5 flex flex-col items-center">
+          <section
+            data-tour="wheel"
+            className="lg:col-span-7 bg-white rounded-2xl border border-[#E6E1D6] p-4 sm:p-5 flex flex-col items-center"
+          >
             {/* Turn / Mode Status */}
             <div className="w-full flex flex-col items-center text-center mb-2">
               {mode === 'color' ? (
@@ -615,6 +677,8 @@ export function App() {
         personTheme={previewTheme}
         onClose={() => setPreviewTheme(null)}
       />
+
+      <OnboardingTour isOpen={isTourOpen} onComplete={handleCompleteTour} />
 
       <HostPosterModal
         ref={hostPosterRef}

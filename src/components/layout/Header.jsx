@@ -1,4 +1,5 @@
 import {
+  HelpCircle,
   Lock,
   Palette,
   Trophy,
@@ -18,6 +19,7 @@ export function Header({
   onOpenIdentityModal,
   onSwitchMode,
   onToggleSound,
+  onStartTour,
 }) {
   return (
     <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-4 pb-3 border-b border-[#E6E1D6]">
@@ -31,25 +33,39 @@ export function Header({
           </h1>
         </div>
 
-        {/* Mobile Sound Toggle */}
-        <button
-          type="button"
-          onClick={onToggleSound}
-          title="เปิด/ปิดเสียงเอฟเฟกต์"
-          className="lg:hidden p-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-zinc-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-        >
-          {soundEnabled ? (
-            <Volume2 className="w-4 h-4 text-zinc-900" />
-          ) : (
-            <VolumeX className="w-4 h-4 text-zinc-400" />
-          )}
-        </button>
+        {/* Mobile Quick Actions: Help Tour + Sound Toggle */}
+        <div className="lg:hidden flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            disabled={isSpinning}
+            onClick={onStartTour}
+            title="คู่มือวิธีใช้งาน"
+            aria-label="คู่มือวิธีใช้งาน"
+            className="p-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-zinc-700 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <HelpCircle className="w-4 h-4 text-amber-700" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleSound}
+            title="เปิด/ปิดเสียงเอฟเฟกต์"
+            aria-label="เปิด/ปิดเสียงเอฟเฟกต์"
+            className="p-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-zinc-700 flex items-center justify-center transition-colors cursor-pointer"
+          >
+            {soundEnabled ? (
+              <Volume2 className="w-4 h-4 text-zinc-900" />
+            ) : (
+              <VolumeX className="w-4 h-4 text-zinc-400" />
+            )}
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
         {/* Identity Pill */}
         <button
           type="button"
+          data-tour="identity"
           disabled={isSpinning}
           onClick={onOpenIdentityModal}
           className="px-3 py-1.5 sm:py-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-xs sm:text-sm font-medium text-zinc-900 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
@@ -65,7 +81,10 @@ export function Header({
         </button>
 
         {/* Mode Switcher */}
-        <div className="bg-white border border-[#E6E1D6] p-1 rounded-xl flex items-center gap-1">
+        <div
+          data-tour="mode"
+          className="bg-white border border-[#E6E1D6] p-1 rounded-xl flex items-center gap-1"
+        >
           <button
             type="button"
             disabled={isSpinning}
@@ -97,6 +116,18 @@ export function Header({
             <span>รางวัลใหญ่พิเศษ</span>
           </button>
         </div>
+
+        {/* Desktop Help Tour Button */}
+        <button
+          type="button"
+          disabled={isSpinning}
+          onClick={onStartTour}
+          title="ดูคู่มือวิธีใช้งาน"
+          className="hidden lg:flex px-3 py-2 rounded-xl bg-white border border-[#E6E1D6] hover:border-zinc-900 text-zinc-700 items-center gap-1.5 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50"
+        >
+          <HelpCircle className="w-4 h-4 text-amber-700" />
+          <span>วิธีใช้งาน</span>
+        </button>
 
         {/* Desktop Sound Toggle */}
         <button
