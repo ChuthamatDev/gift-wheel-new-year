@@ -844,7 +844,7 @@ export function App() {
     });
   };
 
-  const tickerText = `งบของขวัญ 150 บาท/ท่าน • สุ่มอาชีพแต่งกายเข้างาน (20 อาชีพสุดปั่น • กิจกรรมเสริม ไม่บังคับหมุน!) • จับสลากของขวัญ (Admin แพรว หมุนให้สดๆ) • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (ทุกคนหมุนได้ คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม • ต้องการเพิ่ม/ลบ/แก้ไขรายชื่อ ติดต่อ Admin แพรว • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
+  const tickerText = `งบของขวัญ 150 บาท/ท่าน • สุ่มอาชีพแต่งกายเข้างาน (${ALL_CAREERS.length} อาชีพสุดปั่น • กิจกรรมเสริม ไม่บังคับหมุน!) • จับสลากของขวัญ (Admin แพรว หมุนให้สดๆ) • รางวัลใหญ่พิเศษ เปิดหมุนคัดออก ${PRIZE_UNLOCK_LABEL} (ทุกคนหมุนได้ คนสุดท้ายรับรางวัล!) • การสุ่มสีหมุนได้ท่านละ 1 ครั้ง • ขอความร่วมมืองดอาหาร ขนม และเครื่องดื่ม • ต้องการเพิ่ม/ลบ/แก้ไขรายชื่อ ติดต่อ Admin แพรว • สถานที่จัดงาน: ${EVENT_INFO.venue}`;
 
   // Dedicated /admin route (isolated from main app & welcome gate — zero data leak!)
   if (isAdminRoute && !isAdmin) {
@@ -993,7 +993,7 @@ export function App() {
                   <div className="flex items-center justify-center flex-wrap gap-2 mt-1.5">
                     <p className="text-xs text-zinc-500">
                       เหลืออาชีพในวงล้อ {segments.length} จาก{' '}
-                      {ALL_CAREERS.length} อาชีพ (1–20 คนไม่ซ้ำ)
+                      {ALL_CAREERS.length} อาชีพ (1–{ALL_CAREERS.length} คนไม่ซ้ำ)
                     </p>
                     <button
                       type="button"
@@ -1001,7 +1001,7 @@ export function App() {
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-zinc-900 hover:text-white border border-[#E6E1D6] hover:border-zinc-900 text-[11px] font-semibold text-zinc-700 transition-colors cursor-pointer"
                     >
                       <Images className="w-3 h-3" />
-                      <span>ดูรูปทั้ง 20 อาชีพ</span>
+                      <span>ดูรายชื่อ {ALL_CAREERS.length} อาชีพ</span>
                     </button>
                   </div>
                 </>
