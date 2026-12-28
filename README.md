@@ -50,9 +50,9 @@
    - เลือกตัวตนก่อนหมุน (`sessionStorage`) และหมุนรับสีได้ **ท่านละ 1 ครั้ง ล็อกผลถาวร**
    - **เฉพาะ Admin คนเดียว** ที่ล็อกอินผ่านหน้า **`/admin`** (ล็อกสิทธิ์ระดับฐานข้อมูลผ่าน `app_admin_credentials` + `app_admin_sessions` เข้ารหัส bcrypt และ RPC) จึงจะเพิ่ม/ลบรายชื่อและหมุน **จับของขวัญ** ได้
    - รองรับผู้เล่นไม่จำกัดจำนวน (1–12 คนได้สีไม่ซ้ำ เกิน 12 คนวนรอบสีใหม่อัตโนมัติ)
-2. **โหมดสุ่มอาชีพแต่งกายเข้างาน (20 อาชีพสุดปั่น — ทุกคนหมุนได้คนละ 1 ครั้ง):**
-   - อาชีพสายกวน/ปั่น 20 อาชีพ (อาบังขายโรตี, มหาราชาอินเดียสายแดนซ์, ทรงเอน้ำท่อม, ชีคเศรษฐีดูไบ, อาหรับสายเปย์ ฯลฯ) พร้อม **ไอเดียชุด & พร็อพแต่งกาย** และ **แคปชันแซวฮาๆ**
-   - 1–20 คนสุ่มได้ไม่ซ้ำกันเลย (ล็อกผลถาวรซิงค์เรียลไทม์ทุกคน) แตะชื่อเพื่อนดูการ์ดชุดแต่งกายได้ พร้อมปุ่มรีเซ็ตสำหรับ Admin
+2. **โหมดสุ่มอาชีพแต่งกายเข้างาน (20 อาชีพสุดปั่น — กิจกรรมเสริม ไม่บังคับหมุน):**
+   - อาชีพสายกวน/ปั่น 20 อาชีพพร้อม **ภาพประกอบตัวอย่าง**, **ไอเดียชุด & พร็อพแต่งกาย** และ **แคปชันแซวฮาๆ** (อาบังขายโรตี, มหาราชาอินเดียสายแดนซ์, ทรงเอน้ำท่อม, ชีคเศรษฐีดูไบ, เสี่ยสายเปย์ขับรถหรู, เอ็มออนิว, เด็กหงส์, เด็กผี ฯลฯ)
+   - กดเปิด **แกลเลอรีดูตัวอย่างครบทั้ง 20 อาชีพ** ได้อิสระโดยไม่ต้องหมุนก่อน; หากหมุนจะสุ่มไม่ซ้ำ 1–20 คน (ล็อกผล 1 ครั้ง/คน) พร้อมปุ่มรีเซ็ตสำหรับ Admin
 2. **โหมดจับสลากของขวัญ (เฉพาะ Admin หมุน • ทุกคนดูสด):**
    - ดึงรายชื่อของขวัญและสีธีมของแต่ละคนขึ้นวงล้ออัตโนมัติ ตัดของขวัญตัวเองออกและกัน Deadlock คนสุดท้ายจับได้ของตัวเอง 100%
    - ซิงค์ผลให้ทุกคนดูเรียลไทม์ พร้อมปุ่มรีเซ็ตผลจับของขวัญสำหรับ Admin ทดสอบก่อนวันจริง
@@ -101,12 +101,13 @@
 │   │       └── initial_data.sql   # Seed ข้อมูลเริ่มต้น + reload PostgREST schema cache
 │   ├── scripts/
 │   │   └── build-schema.mjs       # คอมไพล์ supabase/sql/** -> supabase/schema.sql (`npm run db:build`)
-│   ├── migrations/                # ไฟล์ Migration แยกตามเวอร์ชัน (v1.0.2, v1.0.3, v1.1.0)
+│   ├── migrations/                # ไฟล์ Migration แยกตามเวอร์ชัน (v1.0.2, v1.0.3, v1.1.0, v1.2.0)
 │   └── schema.sql                 # ไฟล์รวมอัตโนมัติสำหรับรันใน Supabase SQL Editor (ห้ามแก้ตรง)
 ├── src/
 │   ├── constants/
 │   │   ├── gameData.js            # รายชื่อเริ่มต้น, 12 สีหลัก และข้อมูลสถานที่/เจ้าภาพ
 │   │   ├── careersData.js         # 20 อาชีพแต่งกายสายปั่น พร้อมไอเดียพร็อพและแคปชันแซว
+│   │   ├── careerImages.js        # ผูกภาพประกอบทั้ง 20 อาชีพ (แยกโหมด cover/contain)
 │   │   ├── hostQuotes.js          # คำคมทรงเอ, ฉายา และข้อมูลเพลง YouTube
 │   │   └── roastMessages.js       # ข้อความกวนๆ สำหรับโหมดคัดออกรางวัลใหญ่พิเศษ
 │   ├── hooks/
@@ -121,7 +122,7 @@
 │   ├── components/
 │   │   ├── ui/                    # Reusable UI primitives (ConfirmModal, LoadingOverlay, ToastContainer, ConfettiOverlay)
 │   │   ├── layout/                # Page chrome (Header, RulesTicker, Footer)
-│   │   ├── wheel/                 # WheelCanvas, ColorResultsPanel, ColorThemeModal, CareerResultsPanel, CareerDetailModal, GiftExchangePanel, PrizeHistoryPanel, ResultModal
+│   │   ├── wheel/                 # WheelCanvas, ColorResultsPanel, ColorThemeModal, CareerResultsPanel, CareerDetailModal, CareerGalleryModal, GiftExchangePanel, PrizeHistoryPanel, ResultModal
 │   │   ├── auth/                  # IdentityModal, AdminLoginPage (/admin)
 │   │   ├── host/                  # HostShowcaseCard, HostPosterModal (YouTube 01:08)
 │   │   └── index.js               # Barrel export รวมทุกกลุ่ม Component
